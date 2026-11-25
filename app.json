@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Archive",
+    "slug": "Archive",
+    "version": "1.0.6",
+    "orientation": "portrait",
+    "icon": "./assets/images/archive-icon.png",
+    "scheme": "archive",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/expo.icon"
+    },
+    "android": {
+      "package": "com.jcorreiacarvalho.archive",
+      "adaptiveIcon": {
+        "backgroundColor": "#071A2E",
+        "foregroundImage": "./assets/images/archive-icon.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "server",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#071A2E",
+          "image": "./assets/images/archive-icon.png",
+          "imageWidth": 100
+        }
+      ],
+      "expo-sharing",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

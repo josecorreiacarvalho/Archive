@@ -1,0 +1,1398 @@
+import { useCallback, useMemo, useRef, useState } from "react";
+import ArchiveStorage, {
+  type StorageVolume,
+} from "../../modules/archive-storage";
+import {
+  ActivityIndicator,
+  AppState,
+  FlatList,
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Directory, File, FileMode, Paths } from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
+import Ionicons from "@expo/vector-icons/Ionicons";
+type Item = {
+  uri: string;
+  name: string;
+  folder: boolean;
+};
+type FilesScreenProps = {
+  screenTitle?: string;
+  screenSubtitle?: string;
+  storageKey?: string;
+};
+const extensions: Record<string, string[]> = {
+  Fotos: ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp"],
+  Vídeos: ["mp4", "mkv", "mov", "avi", "webm", "3gp", "m4v"],
+  Músicas: ["mp3", "m4a", "aac", "wav", "ogg", "flac", "opus"],
+  Documentos: [
+    "pdf",
+    "txt",
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
+    "ppt",
+    "pptx",
+    "csv",
+    "odt",
+    "rtf",
+    "epub",
+  ],
+};
+async function createShareDirectory() {
+  const directory = new Directory(Paths.cache, `archive-share-${Date.now()}`);
+  await directory.create();
+  return directory;
+}
+let storageRevision = 0;
+export default function FilesScreen({
+  screenTitle = "Arquivos",
+  screenSubtitle = "Explore suas pastas",
+}: FilesScreenProps) {
+  const params = useLocalSearchParams<{
+    category?: string | string[];
+  }>();
+  const router = useRouter();
+  const requestedCategory = Array.isArray(params.category)
+    ? params.category[0]
+    : params.category;
+
+  const activeCategory =
+    screenTitle === "Arquivos" &&
+    requestedCategory &&
+    Object.prototype.hasOwnProperty.call(extensions, requestedCategory)
+      ? requestedCategory
+      : null;
+  const [volumes, setVolumes] = useState<StorageVolume[]>([]);
+  const [volumeMenu, setVolumeMenu] = useState(false);
+  const [volumeBusy, setVolumeBusy] = useState(false);
+  const [activeVolume, setActiveVolume] = useState<StorageVolume | null>(null);
+  const activeVolumeRef = useRef<StorageVolume | null>(null);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [folderName, setFolderName] = useState("");
+  const [folderError, setFolderError] = useState("");
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderMenu, setFolderMenu] = useState(false);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const opening = useRef(false);
+  const [selected, setSelected] = useState<Item | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [path, setPath] = useState<Directory[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const lock = useRef(false);
+  const pathRef = useRef<Directory[]>([]);
+  const viewKey = useRef("");
+  const [allowed, setAllowed] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const pageOffset = useRef(0);
+  const permissionPending = useRef(false);
+  const knownRevision = useRef(storageRevision);
+  const cache = useRef(
+    new Map<
+      string,
+      { items: Item[]; paths: Directory[]; more: boolean; offset: number }
+    >(),
+  );
+  const currentKey = `${screenTitle}:${activeCategory ?? "all"}`;
+  const categoryCacheKey = useCallback(
+    (nextPath: Directory[]) =>
+      activeCategory
+        ? `${screenTitle}:${activeCategory}`
+        : `${screenTitle}:${nextPath[nextPath.length - 1].uri}`,
+    [screenTitle, activeCategory],
+  );
+  const load = useCallback(
+    async (nextPath: Directory[]) => {
+      if (!ArchiveStorage)
+        throw new Error("Abra o APK de desenvolvimento do Archive.");
+      let data: Item[];
+      let more = false;
+      let offset = 0;
+      if (activeCategory) {
+        if (typeof ArchiveStorage.findFilesPage !== "function") {
+          throw new Error(
+            "Esta atualização precisa do novo APK de desenvolvimento. A busca antiga foi desativada para evitar lentidão.",
+          );
+        }
+        const page = await ArchiveStorage.findFilesPage(
+          extensions[activeCategory],
+          0,
+          200,
+        );
+        data = page.items;
+        more = page.hasMore;
+        offset = page.nextOffset;
+      } else {
+        data = await ArchiveStorage.listDirectory(
+          nextPath[nextPath.length - 1].uri,
+        );
+        data.sort(
+          (a, b) =>
+            Number(b.folder) - Number(a.folder) ||
+            a.name.localeCompare(b.name, "pt-BR"),
+        );
+      }
+      setItems(data);
+      setPath(nextPath);
+      setHasMore(more);
+      pageOffset.current = offset;
+      pathRef.current = nextPath;
+      cache.current.set(categoryCacheKey(nextPath), {
+        items: data,
+        paths: nextPath,
+        more,
+        offset,
+      });
+      if (cache.current.size > 16)
+        cache.current.delete(cache.current.keys().next().value!);
+    },
+    [activeCategory, categoryCacheKey],
+  );
+
+  const refresh = useCallback(
+    async (force = false) => {
+      if (lock.current || opening.current) return;
+      if (!ArchiveStorage || !ArchiveStorage.hasAccess()) {
+        cache.current.clear();
+        setAllowed(false);
+        setItems([]);
+        setPath([]);
+        pathRef.current = [];
+        return;
+      }
+      lock.current = true;
+      setAllowed(true);
+      if (knownRevision.current !== storageRevision) {
+        cache.current.clear();
+        knownRevision.current = storageRevision;
+      }
+      try {
+        const info = await ArchiveStorage.getStorageInfo();
+        if (viewKey.current !== currentKey) {
+          pathRef.current = [];
+          setSearch("");
+          viewKey.current = currentKey;
+        }
+        if (
+          activeVolumeRef.current &&
+          typeof ArchiveStorage.getVolumes === "function"
+        ) {
+          const connected = await ArchiveStorage.getVolumes();
+          setVolumes(connected);
+          if (
+            !connected.some(
+              (volume) => volume.uri === activeVolumeRef.current?.uri,
+            )
+          ) {
+            activeVolumeRef.current = null;
+            setActiveVolume(null);
+            pathRef.current = [];
+            cache.current.clear();
+            setMessage(
+              "O armazenamento foi desconectado. Voltando ao armazenamento interno.",
+            );
+          }
+        }
+        const initialUri =
+          screenTitle === "Downloads"
+            ? info.downloadsUri
+            : (activeVolumeRef.current?.uri ?? info.rootUri);
+        const target = pathRef.current.length
+          ? pathRef.current
+          : [new Directory(initialUri)];
+        const saved = !force
+          ? cache.current.get(categoryCacheKey(target))
+          : undefined;
+        if (saved) {
+          setItems(saved.items);
+          setPath(saved.paths);
+          pathRef.current = saved.paths;
+          setHasMore(saved.more);
+          pageOffset.current = saved.offset;
+          return;
+        }
+        setBusy(true);
+        await load(target);
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : String(error));
+      } finally {
+        lock.current = false;
+        setBusy(false);
+      }
+    },
+    [screenTitle, currentKey, categoryCacheKey, load],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+      const subscription = AppState.addEventListener("change", (state) => {
+        // Returning from the permission screen is the only automatic resume refresh.
+        if (state === "active" && permissionPending.current) {
+          permissionPending.current = false;
+          void refresh(true);
+        }
+      });
+      return () => subscription.remove();
+    }, [refresh]),
+  );
+
+  function authorize() {
+    if (!ArchiveStorage) {
+      setMessage(
+        "Abra o APK de desenvolvimento do Archive, sem usar o Expo Go.",
+      );
+      return;
+    }
+    try {
+      permissionPending.current = true;
+      ArchiveStorage.requestAccess();
+    } catch (error) {
+      permissionPending.current = false;
+      setMessage(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  function goHome() {
+    if (lock.current) return;
+    setSearch("");
+    router.setParams({ category: "" });
+    router.navigate("/");
+  }
+
+  async function showVolumes() {
+    if (!ArchiveStorage || lock.current || volumeBusy) return;
+    if (typeof ArchiveStorage.getVolumes !== "function") {
+      setMessage(
+        "Para mostrar pendrive e cartão de memória, instale o APK com a atualização de armazenamentos.",
+      );
+      return;
+    }
+    setVolumeBusy(true);
+    try {
+      setVolumes(await ArchiveStorage.getVolumes());
+      setVolumeMenu(true);
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setVolumeBusy(false);
+    }
+  }
+  async function chooseVolume(volume: StorageVolume) {
+    if (lock.current) return;
+    setVolumeMenu(false);
+    lock.current = true;
+    setBusy(true);
+    try {
+      // Always read the selected root again: a removable drive may have changed.
+      const nextPath = [new Directory(volume.uri)];
+      await load(nextPath);
+      activeVolumeRef.current = volume;
+      setActiveVolume(volume);
+      setSearch("");
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function loadMore() {
+    if (!activeCategory || !ArchiveStorage || lock.current || !hasMore) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const page = await ArchiveStorage.findFilesPage(
+        extensions[activeCategory],
+        pageOffset.current,
+        200,
+      );
+      const merged = [
+        ...new Map(
+          [...items, ...page.items].map((item) => [item.uri, item]),
+        ).values(),
+      ];
+      setItems(merged);
+      setHasMore(page.hasMore);
+      pageOffset.current = page.nextOffset;
+      cache.current.set(categoryCacheKey(path), {
+        items: merged,
+        paths: path,
+        more: page.hasMore,
+        offset: page.nextOffset,
+      });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function navigate(nextPath: Directory[]) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const saved = cache.current.get(categoryCacheKey(nextPath));
+      if (saved) {
+        setItems(saved.items);
+        setPath(saved.paths);
+        pathRef.current = saved.paths;
+        setHasMore(saved.more);
+        pageOffset.current = saved.offset;
+      } else await load(nextPath);
+    } catch {
+      setMessage("Não foi possível ler esta pasta.");
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function openItem(item: Item) {
+    if (opening.current || lock.current || message !== null) return;
+    if (item.folder) {
+      await navigate([...path, new Directory(item.uri)]);
+      return;
+    }
+    const extension = item.name.split(".").pop()?.toLowerCase() ?? "";
+    if (extensions.Fotos.includes(extension)) {
+      setPhotoUri(item.uri);
+      return;
+    }
+    opening.current = true;
+    lock.current = true;
+    try {
+      if (!ArchiveStorage || typeof ArchiveStorage.openFile !== "function") {
+        throw new Error("Instale o APK atualizado para abrir os arquivos.");
+      }
+      const result = await ArchiveStorage.openFile(item.uri);
+      if (result === "install_permission_required") {
+        setMessage(
+          "Ative ‘Permitir desta fonte’ para o Archive nas configurações que foram abertas. Depois volte e toque novamente no APK para instalar.",
+        );
+      }
+    } catch (error) {
+      setMessage(
+        "Não foi possível abrir o arquivo.\n\n" +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    } finally {
+      opening.current = false;
+      lock.current = false;
+    }
+  }
+  async function createFolder() {
+    if (!ArchiveStorage || lock.current || !path.length || activeCategory)
+      return;
+    const name = folderName.trim();
+    if (
+      !name ||
+      name === "." ||
+      name === ".." ||
+      /[\\/<>:"|?*\u0000-\u001f]/.test(name)
+    ) {
+      setFolderError(
+        "Digite um nome válido, sem barras ou caracteres especiais.",
+      );
+      return;
+    }
+    lock.current = true;
+    setFolderBusy(true);
+    setFolderError("");
+    let created = false;
+    try {
+      if (typeof ArchiveStorage.createDirectory !== "function")
+        throw new Error("Instale o APK atualizado para criar pastas.");
+      await ArchiveStorage.createDirectory(path[path.length - 1].uri, name);
+      created = true;
+      cache.current.clear();
+      storageRevision++;
+      setCreatingFolder(false);
+      setFolderName("");
+      setSearch("");
+      await load(path);
+    } catch (error) {
+      if (created)
+        setMessage(
+          "Pasta criada, mas não foi possível atualizar a lista. Toque em Atualizar.",
+        );
+      else setFolderError(errorText(error));
+    } finally {
+      lock.current = false;
+      setFolderBusy(false);
+    }
+  }
+  async function deleteSelected() {
+    if (!selected || lock.current) return;
+
+    lock.current = true;
+    setBusy(true);
+
+    const item = selected;
+
+    setSelected(null);
+    setConfirmDelete(false);
+
+    try {
+      if (item.folder) {
+        if (
+          !ArchiveStorage ||
+          typeof ArchiveStorage.deleteDirectory !== "function"
+        ) {
+          throw new Error("Instale o APK atualizado para excluir pastas.");
+        }
+
+        await ArchiveStorage.deleteDirectory(item.uri);
+      } else {
+        await new File(item.uri).delete();
+      }
+
+      setMessage(
+        item.folder
+          ? "Pasta excluída com sucesso."
+          : "Arquivo excluído com sucesso.",
+      );
+    } catch (error) {
+      setMessage(
+        item.folder
+          ? "Não foi possível concluir a exclusão da pasta. Verifique as permissões. Parte do conteúdo pode ter sido excluída."
+          : "Não foi possível excluir o arquivo.",
+      );
+    } finally {
+      cache.current.clear();
+      storageRevision++;
+
+      try {
+        await load(path);
+      } catch {
+        setMessage("Não foi possível atualizar a lista. Toque em Atualizar.");
+      } finally {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  function closeMenu() {
+    setSelected(null);
+    setConfirmDelete(false);
+    setRenaming(false);
+  }
+  function errorText(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  async function copyBlocks(source: File, destination: File) {
+    const input = source.open(FileMode.ReadOnly);
+    try {
+      const output = destination.open(FileMode.WriteOnly);
+      try {
+        const total = input.size;
+        if (total === null) throw new Error("Tamanho do arquivo indisponível.");
+        let copied = 0;
+        while (copied < total) {
+          const chunk = await input.readBytes(
+            Math.min(1024 * 1024, total - copied),
+          );
+          if (!chunk.length) throw new Error("A leitura foi interrompida.");
+          await output.writeBytes(chunk);
+          copied += chunk.length;
+        }
+      } finally {
+        output.close();
+      }
+    } finally {
+      input.close();
+    }
+  }
+  async function renameSelected() {
+    if (!selected || lock.current) return;
+    const name = newName.trim();
+    if (
+      !name ||
+      name === "." ||
+      name === ".." ||
+      /[\\/<>:"|?*\u0000-\u001f]/.test(name)
+    ) {
+      closeMenu();
+      setMessage("Nome inválido. Não use barras ou caracteres especiais.");
+      return;
+    }
+    const item = selected;
+    closeMenu();
+    if (name === item.name) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const siblings = await ArchiveStorage!.listDirectory(
+        new File(item.uri).parentDirectory.uri,
+      );
+      if (
+        siblings.some(
+          (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+        )
+      ) {
+        throw new Error(
+          "Já existe um arquivo com esse nome. Escolha outro nome.",
+        );
+      }
+      await new File(item.uri).rename(name);
+      cache.current.clear();
+      storageRevision++;
+      await load(path);
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function transferSelected(move: boolean) {
+    if (!selected || lock.current) return;
+    const item = selected;
+    closeMenu();
+    lock.current = true;
+    setBusy(true);
+    let destination: File | null = null;
+    let completed = false;
+    try {
+      const permission =
+        await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+      if (!permission.granted) return;
+      const directory = new Directory(permission.directoryUri);
+      const children = await directory.list();
+      if (
+        children.some(
+          (entry) => entry.name.toLowerCase() === item.name.toLowerCase(),
+        )
+      ) {
+        throw new Error(
+          "A pasta escolhida já contém um arquivo com esse nome. Escolha outra pasta ou renomeie o arquivo.",
+        );
+      }
+      const source = new File(item.uri);
+      const uri = await FileSystem.StorageAccessFramework.createFileAsync(
+        permission.directoryUri,
+        item.name,
+        source.type || "application/octet-stream",
+      );
+      destination = new File(uri);
+      await copyBlocks(source, destination);
+      completed = true;
+      if (move) {
+        try {
+          await source.delete();
+        } catch {
+          cache.current.clear();
+          storageRevision++;
+          await load(path);
+          setMessage(
+            "A cópia foi salva, mas não foi possível apagar o original. Os dois arquivos foram mantidos.",
+          );
+          return;
+        }
+      }
+      cache.current.clear();
+      storageRevision++;
+      await load(path);
+      setMessage(
+        move
+          ? "Arquivo movido para a pasta escolhida."
+          : "Arquivo copiado para a pasta escolhida.",
+      );
+    } catch (error) {
+      if (destination && !completed) {
+        try {
+          await destination.delete();
+        } catch {
+          /* Keep original error. */
+        }
+      }
+      setMessage(errorText(error));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function shareSelected() {
+    if (!selected || lock.current) return;
+    const item = selected;
+    closeMenu();
+    lock.current = true;
+    setBusy(true);
+    let temporary: Directory | null = null;
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        throw new Error("Compartilhamento indisponível neste aparelho.");
+      }
+      temporary = await createShareDirectory();
+      const source = new File(item.uri);
+      const destination = new File(temporary, item.name);
+      await destination.create();
+      await copyBlocks(source, destination);
+      await Sharing.shareAsync(destination.uri, {
+        mimeType: source.type || "application/octet-stream",
+        dialogTitle: "Compartilhar arquivo",
+      });
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      // Leave the temporary copy available for the receiving app.
+      // Android can reclaim the cache later; the original is never changed.
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  const filtered = useMemo(
+    () =>
+      items.filter((item) => {
+        const matchesSearch = item.name
+          .toLocaleLowerCase("pt-BR")
+          .includes(search.toLocaleLowerCase("pt-BR"));
+        const extension = item.name.split(".").pop()?.toLowerCase() ?? "";
+        const matchesCategory =
+          !activeCategory ||
+          item.folder ||
+          extensions[activeCategory].includes(extension);
+        return matchesSearch && matchesCategory;
+      }),
+    [items, search, activeCategory],
+  );
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>{activeCategory ?? screenTitle}</Text>
+
+        <Text style={styles.subtitle}>
+          {activeCategory
+            ? "Arquivos desta categoria no celular"
+            : screenSubtitle}
+        </Text>
+      </View>
+
+      {allowed && screenTitle === "Arquivos" && !activeCategory && (
+        <Pressable
+          style={[styles.storageButton]}
+          onPress={showVolumes}
+          disabled={busy || volumeBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Escolher armazenamento"
+        >
+          <Ionicons name="server-outline" size={20} color="#67E8F9" />
+          <Text style={[styles.buttonText, { flex: 1 }]} numberOfLines={1}>
+            {volumeBusy
+              ? "Procurando armazenamentos..."
+              : (activeVolume?.name ?? "Armazenamento interno")}
+          </Text>
+          <Ionicons name="chevron-down" size={20} color="#CBD5E1" />
+        </Pressable>
+      )}
+      <View style={styles.toolbar}>
+        {activeCategory && (
+          <Pressable
+            style={[styles.button, styles.equalButton]}
+            onPress={goHome}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar ao Início"
+          >
+            <Ionicons name="arrow-back" size={21} color="#FFFFFF" />
+            <Text style={styles.buttonText} numberOfLines={1}>
+              Voltar
+            </Text>
+          </Pressable>
+        )}
+        <Pressable
+          style={[styles.button, activeCategory && styles.equalButton]}
+          onPress={allowed ? () => refresh(true) : authorize}
+          disabled={busy}
+        >
+          <Ionicons
+            name={allowed ? "refresh-outline" : "shield-checkmark-outline"}
+            size={21}
+            color="#FFFFFF"
+          />
+          <Text style={styles.buttonText}>
+            {allowed ? "Atualizar" : "Autorizar"}
+          </Text>
+        </Pressable>
+        {allowed && path.length > 0 && !activeCategory && (
+          <Pressable
+            style={styles.back}
+            onPress={() => setFolderMenu(true)}
+            disabled={busy}
+            accessibilityLabel="Opções da pasta"
+          >
+            <Ionicons name="ellipsis-vertical" size={24} color="#67E8F9" />
+          </Pressable>
+        )}
+        {path.length > 1 && !activeCategory && (
+          <Pressable
+            style={styles.back}
+            onPress={() => navigate(path.slice(0, -1))}
+            disabled={busy}
+            accessibilityLabel="Voltar"
+          >
+            <Ionicons name="arrow-back" size={24} color="#67E8F9" />
+          </Pressable>
+        )}
+      </View>
+
+      {path.length > 0 && (
+        <View style={styles.searchArea}>
+          <Text style={styles.path} numberOfLines={2}>
+            {activeCategory
+              ? "Armazenamento interno · " + activeCategory
+              : [
+                  screenTitle === "Downloads"
+                    ? "Downloads"
+                    : (activeVolume?.name ?? "Armazenamento interno"),
+                  ...path.slice(1).map((folder) => folder.name),
+                ].join(" / ")}
+          </Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder={
+              activeCategory
+                ? "Buscar nos arquivos carregados"
+                : "Buscar nesta pasta"
+            }
+            placeholderTextColor="#CBD5E1"
+            value={search}
+            onChangeText={setSearch}
+            editable={!busy}
+            accessibilityLabel="Buscar arquivos nesta pasta"
+          />
+        </View>
+      )}
+
+      {busy ? (
+        <ActivityIndicator
+          size="large"
+          color="#67E8F9"
+          style={{ marginTop: 30 }}
+        />
+      ) : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => item.uri}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          keyboardShouldPersistTaps="handled"
+          ListFooterComponent={
+            hasMore ? (
+              <Pressable
+                style={styles.button}
+                onPress={loadMore}
+                disabled={busy}
+              >
+                <Text style={styles.buttonText}>Carregar mais arquivos</Text>
+              </Pressable>
+            ) : undefined
+          }
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="folder-open-outline" size={42} color="#67E8F9" />
+
+              <Text style={styles.emptyText}>
+                {path.length === 0
+                  ? "Autorize o armazenamento para visualizar os arquivos do celular."
+                  : search
+                    ? "Nenhum resultado nesta pasta."
+                    : activeCategory
+                      ? "Nenhum arquivo desta categoria nesta pasta."
+                      : "Esta pasta está vazia."}
+              </Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.row}>
+              <Pressable
+                style={styles.itemContent}
+                onPress={() => openItem(item)}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                <Ionicons
+                  name={item.folder ? "folder-outline" : "document-outline"}
+                  size={28}
+                  color="#67E8F9"
+                />
+
+                <Text style={styles.fileName}>{item.name}</Text>
+
+                {item.folder && (
+                  <Ionicons name="chevron-forward" size={20} color="#CBD5E1" />
+                )}
+              </Pressable>
+
+              {
+                <Pressable
+                  onPress={() => {
+                    setConfirmDelete(false);
+                    setRenaming(false);
+                    setSelected(item);
+                  }}
+                  disabled={busy}
+                  style={styles.moreButton}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Opções de ${item.name}`}
+                >
+                  <Ionicons
+                    name="ellipsis-vertical"
+                    size={22}
+                    color="#CBD5E1"
+                  />
+                </Pressable>
+              }
+            </View>
+          )}
+        />
+      )}
+
+      <Modal
+        visible={volumeMenu}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setVolumeMenu(false)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setVolumeMenu(false)}>
+          <Pressable
+            style={styles.alert}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <Text style={styles.alertTitle}>Armazenamentos</Text>
+            {volumes.map((volume) => (
+              <Pressable
+                key={volume.uri}
+                style={styles.menuOption}
+                onPress={() => chooseVolume(volume)}
+              >
+                <Ionicons
+                  name={
+                    volume.removable
+                      ? "hardware-chip-outline"
+                      : "phone-portrait-outline"
+                  }
+                  size={24}
+                  color="#67E8F9"
+                />
+                <Text style={[styles.buttonText, { flex: 1 }]}>
+                  {volume.name}
+                  {volume.readOnly ? " (somente leitura)" : ""}
+                </Text>
+              </Pressable>
+            ))}
+            <Text style={[styles.emptyText, { marginTop: 12 }]}>
+              Pendrives e cartões aparecem aqui quando reconhecidos pelo
+              Android. Conectou agora? Feche e abra esta lista novamente.
+            </Text>
+            <Pressable
+              style={styles.menuOption}
+              onPress={() => setVolumeMenu(false)}
+            >
+              <Text style={styles.buttonText}>Fechar</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+      <Modal
+        visible={folderMenu}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFolderMenu(false)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setFolderMenu(false)}>
+          <Pressable
+            style={styles.alert}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <Text style={styles.alertTitle}>Opções da pasta</Text>
+            <Pressable
+              style={styles.menuOption}
+              onPress={() => {
+                setFolderMenu(false);
+                setFolderName("");
+                setFolderError("");
+                setCreatingFolder(true);
+              }}
+            >
+              <Ionicons name="folder-open-outline" size={24} color="#67E8F9" />
+              <Text style={styles.buttonText}>Criar pasta</Text>
+            </Pressable>
+            <Pressable
+              style={styles.menuOption}
+              onPress={() => setFolderMenu(false)}
+            >
+              <Text style={styles.buttonText}>Cancelar</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+      <Modal
+        visible={creatingFolder}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!folderBusy) setCreatingFolder(false);
+        }}
+      >
+        <View style={styles.overlay}>
+          <View style={styles.alert}>
+            <Text style={styles.alertTitle}>Criar pasta</Text>
+            <Text style={styles.emptyText}>Na pasta que está aberta</Text>
+            <TextInput
+              style={[styles.input, { marginTop: 16 }]}
+              value={folderName}
+              onChangeText={(value) => {
+                setFolderName(value);
+                setFolderError("");
+              }}
+              placeholder="Nome da pasta"
+              placeholderTextColor="#CBD5E1"
+              autoFocus
+              autoCorrect={false}
+              maxLength={120}
+              editable={!folderBusy}
+              accessibilityLabel="Nome da nova pasta"
+            />
+            {!!folderError && (
+              <Text
+                style={[styles.emptyText, { color: "#FCA5A5", marginTop: 12 }]}
+              >
+                {folderError}
+              </Text>
+            )}
+            <Pressable
+              style={[styles.button, { marginTop: 16 }]}
+              onPress={createFolder}
+              disabled={folderBusy}
+            >
+              <Text style={styles.buttonText}>
+                {folderBusy ? "Criando..." : "Criar pasta"}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.menuOption, { justifyContent: "center" }]}
+              onPress={() => setCreatingFolder(false)}
+              disabled={folderBusy}
+            >
+              <Text style={styles.buttonText}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        visible={selected !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={closeMenu}
+      >
+        <View style={styles.overlay}>
+          <View style={styles.alert}>
+            <Text style={styles.alertTitle}>
+              {confirmDelete
+                ? selected?.folder
+                  ? "Excluir pasta vazia?"
+                  : "Excluir arquivo?"
+                : renaming
+                  ? "Renomear arquivo"
+                  : selected?.folder
+                    ? "Opções da pasta"
+                    : "Opções do arquivo"}
+            </Text>
+
+            <Text style={styles.emptyText} numberOfLines={3}>
+              {selected?.name}
+            </Text>
+
+            {confirmDelete ? (
+              <>
+                <Text style={[styles.emptyText, { marginTop: 12 }]}>
+                  {selected?.folder
+                    ? "A pasta e todos os seus arquivos e subpastas serão excluídos permanentemente. Esta ação não pode ser desfeita."
+                    : "O arquivo será excluído da pasta do celular. Esta ação não pode ser desfeita."}
+                </Text>
+
+                <Pressable
+                  style={[
+                    styles.button,
+                    { backgroundColor: "#DC2626", marginTop: 20 },
+                  ]}
+                  onPress={deleteSelected}
+                >
+                  <Text style={styles.buttonText}>
+                    {selected?.folder ? "Excluir pasta" : "Excluir arquivo"}
+                  </Text>
+                </Pressable>
+              </>
+            ) : renaming ? (
+              <>
+                <TextInput
+                  style={[styles.input, { marginTop: 18 }]}
+                  value={newName}
+                  onChangeText={setNewName}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  accessibilityLabel="Novo nome do arquivo"
+                />
+
+                <Text
+                  style={[styles.emptyText, { fontSize: 12, marginTop: 8 }]}
+                >
+                  Mantenha a extensão do arquivo, como .jpg ou .pdf.
+                </Text>
+
+                <Pressable
+                  style={[styles.button, { marginTop: 16 }]}
+                  onPress={renameSelected}
+                >
+                  <Text style={styles.buttonText}>Salvar nome</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Pressable
+                  style={[styles.menuOption, { marginTop: 12 }]}
+                  onPress={() => {
+                    const item = selected;
+                    closeMenu();
+                    if (item) void openItem(item);
+                  }}
+                >
+                  <Ionicons name="open-outline" size={22} color="#67E8F9" />
+
+                  <Text style={styles.buttonText}>
+                    {selected?.name.toLowerCase().endsWith(".apk")
+                      ? "Instalar APK"
+                      : "Abrir"}
+                  </Text>
+                </Pressable>
+
+                {!selected?.folder && (
+                  <>
+                    <Pressable
+                      style={styles.menuOption}
+                      onPress={() => transferSelected(false)}
+                    >
+                      <Ionicons name="copy-outline" size={22} color="#67E8F9" />
+
+                      <Text style={styles.buttonText}>
+                        Copiar para outra pasta
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.menuOption}
+                      onPress={() => transferSelected(true)}
+                    >
+                      <Ionicons
+                        name="folder-open-outline"
+                        size={22}
+                        color="#67E8F9"
+                      />
+
+                      <Text style={styles.buttonText}>
+                        Mover para outra pasta
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.menuOption}
+                      onPress={() => {
+                        setNewName(selected?.name ?? "");
+                        setRenaming(true);
+                      }}
+                    >
+                      <Ionicons
+                        name="pencil-outline"
+                        size={22}
+                        color="#67E8F9"
+                      />
+
+                      <Text style={styles.buttonText}>Renomear</Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.menuOption}
+                      onPress={shareSelected}
+                    >
+                      <Ionicons
+                        name="share-social-outline"
+                        size={22}
+                        color="#67E8F9"
+                      />
+
+                      <Text style={styles.buttonText}>Compartilhar</Text>
+                    </Pressable>
+                  </>
+                )}
+                <Pressable
+                  style={styles.menuOption}
+                  onPress={() => setConfirmDelete(true)}
+                >
+                  <Ionicons name="trash-outline" size={22} color="#F87171" />
+
+                  <Text style={styles.deleteText}>Excluir</Text>
+                </Pressable>
+              </>
+            )}
+
+            <Pressable
+              style={[styles.menuOption, { justifyContent: "center" }]}
+              onPress={closeMenu}
+            >
+              <Text style={styles.buttonText}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={photoUri !== null}
+        animationType="none"
+        onRequestClose={() => setPhotoUri(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "#07111F", paddingTop: 45 }}>
+          <Pressable
+            onPress={() => setPhotoUri(null)}
+            style={{ alignSelf: "flex-end", padding: 18, marginRight: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar foto"
+          >
+            <Ionicons name="close-circle" size={36} color="#FFFFFF" />
+          </Pressable>
+          {photoUri && (
+            <Image
+              source={{ uri: photoUri }}
+              style={{ flex: 1, width: "100%", marginBottom: 24 }}
+              resizeMode="contain"
+              resizeMethod="resize"
+              onError={(event) => {
+                setPhotoUri(null);
+                setMessage(
+                  "Não foi possível carregar a imagem.\n\n" +
+                    event.nativeEvent.error,
+                );
+              }}
+            />
+          )}
+        </View>
+      </Modal>
+
+      <Modal
+        visible={message !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMessage(null)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setMessage(null)}>
+          <Pressable
+            style={styles.alert}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <Text style={styles.alertTitle}>Arquivos</Text>
+
+            <Text style={styles.emptyText}>{message}</Text>
+
+            <Pressable
+              style={[styles.button, { marginTop: 20 }]}
+              onPress={() => setMessage(null)}
+            >
+              <Text style={styles.buttonText}>OK</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "transparent",
+  },
+  header: {
+    paddingTop: 160,
+    paddingHorizontal: 20,
+    paddingBottom: 18,
+    alignItems: "center",
+  },
+  title: {
+    color: "#FFFFFF",
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 25,
+  },
+  subtitle: {
+    color: "#CBD5E1",
+    fontFamily: "Poppins_400Regular",
+    fontSize: 14,
+    marginTop: 5,
+  },
+  equalButton: {
+    flex: 1,
+    minWidth: 110,
+    minHeight: 48,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    gap: 5,
+  },
+  storageButton: {
+    marginHorizontal: 20,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  toolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  button: {
+    backgroundColor: "rgba(14, 165, 233, 0.60)",
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  buttonText: {
+    color: "#FFFFFF",
+    fontFamily: "Poppins_500Medium",
+    fontSize: 14,
+  },
+  back: {
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "rgba(15, 23, 42, 0.65)",
+  },
+  searchArea: {
+    paddingHorizontal: 20,
+    marginTop: 14,
+  },
+  path: {
+    color: "#CBD5E1",
+    fontFamily: "Poppins_400Regular",
+    fontSize: 12,
+    marginBottom: 10,
+  },
+  input: {
+    backgroundColor: "rgba(15, 23, 42, 0.75)",
+    borderWidth: 1,
+    borderColor: "rgba(148, 163, 184, 0.35)",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: "#FFFFFF",
+    fontFamily: "Poppins_400Regular",
+    fontSize: 14,
+  },
+  list: {
+    padding: 20,
+    paddingBottom: 90,
+    gap: 10,
+  },
+  row: {
+    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    borderWidth: 1,
+    borderColor: "rgba(148, 163, 184, 0.35)",
+    borderRadius: 14,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  fileName: {
+    flex: 1,
+    color: "#FFFFFF",
+    fontFamily: "Poppins_400Regular",
+    fontSize: 14,
+  },
+  empty: {
+    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    padding: 24,
+    borderRadius: 18,
+    alignItems: "center",
+    gap: 15,
+  },
+  emptyText: {
+    color: "#CBD5E1",
+    fontFamily: "Poppins_400Regular",
+    fontSize: 14,
+    lineHeight: 23,
+    textAlign: "center",
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  alert: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: "rgba(15, 23, 42, 0.80)",
+    borderWidth: 1,
+    borderColor: "rgba(148, 163, 184, 0.35)",
+    borderRadius: 20,
+    padding: 24,
+  },
+  alertTitle: {
+    color: "#FFFFFF",
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 20,
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  itemContent: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  moreButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 10,
+  },
+  menuOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 15,
+    paddingHorizontal: 10,
+  },
+  deleteText: {
+    color: "#F87171",
+    fontFamily: "Poppins_500Medium",
+    fontSize: 14,
+  },
+});

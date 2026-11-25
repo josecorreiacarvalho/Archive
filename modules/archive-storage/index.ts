@@ -1,0 +1,58 @@
+import { requireOptionalNativeModule } from "expo-modules-core";
+
+export type StorageInfo = {
+  rootUri: string;
+  downloadsUri: string;
+  totalBytes: number;
+  freeBytes: number;
+};
+
+export type StorageEntry = {
+  uri: string;
+  name: string;
+  folder: boolean;
+};
+
+export type StorageVolume = {
+  uri: string;
+  name: string;
+  removable: boolean;
+  readOnly: boolean;
+};
+
+type ArchiveStorageModule = {
+  getVolumes(): Promise<StorageVolume[]>;
+
+  deleteEmptyDirectory(uri: string): Promise<void>;
+
+  deleteDirectory(uri: string): Promise<void>;
+
+  listDirectory(uri: string): Promise<StorageEntry[]>;
+
+  findFilesPage(
+    extensions: string[],
+    offset: number,
+    limit: number
+  ): Promise<{
+    items: StorageEntry[];
+    hasMore: boolean;
+    nextOffset: number;
+  }>;
+
+  hasAccess(): boolean;
+
+  createDirectory(uri: string, name: string): Promise<string>;
+
+  openFile(
+    uri: string
+  ): Promise<"opened" | "install_permission_required" | void>;
+
+  requestAccess(): void;
+
+  getStorageInfo(): Promise<StorageInfo>;
+};
+
+const ArchiveStorage =
+  requireOptionalNativeModule<ArchiveStorageModule>("ArchiveStorage");
+
+export default ArchiveStorage;
