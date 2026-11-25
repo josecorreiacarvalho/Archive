@@ -1227,9 +1227,10 @@ export default function FilesScreen({
 }
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: "transparent",
-  },
+  flex: 1,
+  backgroundColor: "transparent",
+  paddingBottom: 100,
+},
   header: {
     paddingTop: 160,
     paddingHorizontal: 20,
@@ -1314,7 +1315,7 @@ const styles = StyleSheet.create({
   },
   list: {
     padding: 20,
-    paddingBottom: 90,
+    paddingBottom: 10,
     gap: 10,
   },
   row: {
