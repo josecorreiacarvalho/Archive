@@ -62,6 +62,34 @@ export default function FilesScreen({
     category?: string | string[];
   }>();
   const router = useRouter();
+  const pickerRequest = ArchiveStorage?.getPickerRequest?.() ?? null;
+
+  const pickerMode = pickerRequest !== null;
+
+  const [pickerSelected, setPickerSelected] = useState<Item[]>([]);
+
+  const pickerExtensions =
+    pickerRequest?.type === "video"
+      ? extensions["Vídeos"]
+      : extensions["Músicas"];
+
+  async function confirmPicker() {
+    if (!ArchiveStorage || !pickerSelected.length) return;
+
+    try {
+      await ArchiveStorage.finishPicker(pickerSelected.map((item) => item.uri));
+    } catch (error) {
+      setMessage(errorText(error));
+    }
+  }
+
+  async function cancelPicker() {
+    try {
+      await ArchiveStorage?.cancelPicker();
+    } catch (error) {
+      setMessage(errorText(error));
+    }
+  }
   const requestedCategory = Array.isArray(params.category)
     ? params.category[0]
     : params.category;
@@ -667,14 +695,25 @@ export default function FilesScreen({
           !activeCategory ||
           item.folder ||
           extensions[activeCategory].includes(extension);
-        return matchesSearch && matchesCategory;
+        const matchesPicker =
+          !pickerMode || item.folder || pickerExtensions.includes(extension);
+
+        return matchesSearch && matchesCategory && matchesPicker;
       }),
-    [items, search, activeCategory],
+    [items, search, activeCategory, pickerMode, pickerExtensions],
   );
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, pickerMode && { paddingBottom: 20 }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>{activeCategory ?? screenTitle}</Text>
+        <Text style={styles.title}>
+          {pickerMode
+            ? pickerRequest?.type === "video"
+              ? "Selecionar vídeo"
+              : pickerRequest?.multiple
+                ? "Selecionar áudios"
+                : "Selecionar áudio"
+            : (activeCategory ?? screenTitle)}
+        </Text>
 
         <Text style={styles.subtitle}>
           {activeCategory
@@ -700,6 +739,42 @@ export default function FilesScreen({
           <Ionicons name="chevron-down" size={20} color="#CBD5E1" />
         </Pressable>
       )}
+
+      {pickerMode && (
+        <View style={[styles.toolbar, { marginBottom: 12 }]}>
+          <Pressable
+            style={[styles.button, styles.equalButton]}
+            onPress={cancelPicker}
+          >
+            <Ionicons name="close-outline" size={22} color="#FFFFFF" />
+            <Text style={styles.buttonText}>Cancelar</Text>
+          </Pressable>
+
+          <Pressable
+            style={[
+              styles.button,
+              styles.equalButton,
+              {
+                backgroundColor: "rgba(22, 163, 74, 0.75)",
+                opacity: pickerSelected.length ? 1 : 0.4,
+              },
+            ]}
+            disabled={!pickerSelected.length || busy}
+            onPress={confirmPicker}
+          >
+            <Ionicons
+              name="checkmark-circle-outline"
+              size={22}
+              color="#FFFFFF"
+            />
+
+            <Text style={styles.buttonText}>
+              Confirmar ({pickerSelected.length})
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
       <View style={styles.toolbar}>
         {activeCategory && (
           <Pressable
@@ -729,7 +804,7 @@ export default function FilesScreen({
             {allowed ? "Atualizar" : "Autorizar"}
           </Text>
         </Pressable>
-        {allowed && path.length > 0 && !activeCategory && (
+        {!pickerMode && allowed && path.length > 0 && !activeCategory && (
           <Pressable
             style={styles.back}
             onPress={() => setFolderMenu(true)}
@@ -823,10 +898,38 @@ export default function FilesScreen({
             </View>
           }
           renderItem={({ item }) => (
-            <View style={styles.row}>
+            <View
+              style={[
+                styles.row,
+                pickerMode &&
+                  pickerSelected.some((entry) => entry.uri === item.uri) && {
+                    borderColor: "#4ADE80",
+                    backgroundColor: "rgba(22, 163, 74, 0.25)",
+                  },
+              ]}
+            >
               <Pressable
                 style={styles.itemContent}
-                onPress={() => openItem(item)}
+                onPress={() => {
+                  if (!pickerMode || item.folder) {
+                    void openItem(item);
+                    return;
+                  }
+
+                  setPickerSelected((previous) => {
+                    const exists = previous.some(
+                      (entry) => entry.uri === item.uri,
+                    );
+
+                    if (exists) {
+                      return previous.filter((entry) => entry.uri !== item.uri);
+                    }
+
+                    return pickerRequest?.multiple
+                      ? [...previous, item]
+                      : [item];
+                  });
+                }}
                 disabled={busy}
                 accessibilityRole="button"
               >
@@ -843,7 +946,7 @@ export default function FilesScreen({
                 )}
               </Pressable>
 
-              {
+              {!pickerMode && (
                 <Pressable
                   onPress={() => {
                     setConfirmDelete(false);
@@ -862,7 +965,7 @@ export default function FilesScreen({
                     color="#CBD5E1"
                   />
                 </Pressable>
-              }
+              )}
             </View>
           )}
         />
@@ -1227,10 +1330,10 @@ export default function FilesScreen({
 }
 const styles = StyleSheet.create({
   container: {
-  flex: 1,
-  backgroundColor: "transparent",
-  paddingBottom: 75,
-},
+    flex: 1,
+    backgroundColor: "transparent",
+    paddingBottom: 75,
+  },
   header: {
     paddingTop: 160,
     paddingHorizontal: 20,

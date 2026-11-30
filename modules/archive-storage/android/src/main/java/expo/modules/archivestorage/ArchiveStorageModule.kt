@@ -44,6 +44,107 @@ class ArchiveStorageModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ArchiveStorage")
+Function("getPickerRequest") {
+    val activity = appContext.currentActivity
+    val intent = activity?.intent
+
+    if (intent?.action != "com.jcorreiacarvalho.archive.PICK_FILES") {
+        null
+    } else {
+        mapOf(
+            "type" to if (
+                intent.type == "video/*"
+            ) "video" else "audio",
+            "multiple" to intent.getBooleanExtra(
+                Intent.EXTRA_ALLOW_MULTIPLE, false
+            )
+        )
+    }
+}
+
+AsyncFunction("finishPicker") { uris: List<String> ->
+    val activity = appContext.currentActivity
+        ?: throw IllegalStateException("Seletor indisponível.")
+
+    val request = activity.intent
+
+    check(request.action == "com.jcorreiacarvalho.archive.PICK_FILES") {
+        "Seletor externo não está ativo."
+    }
+
+    check(allowed()) {
+        "Permissão de armazenamento necessária."
+    }
+
+    val multiple = request.getBooleanExtra(
+        Intent.EXTRA_ALLOW_MULTIPLE, false
+    )
+
+    require(uris.isNotEmpty())
+    require(multiple || uris.size == 1)
+
+    val expectedType = if (request.type == "video/*") {
+        "video/"
+    } else {
+        "audio/"
+    }
+
+    val selectedUris = uris.distinct().map { uri ->
+        val file = checkedPath(uri, false)
+
+        require(file.isFile)
+
+        val mime = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(
+                file.extension.lowercase(Locale.ROOT)
+            )
+
+        require(mime?.startsWith(expectedType) == true) {
+            "Tipo de arquivo incompatível."
+        }
+
+        FileProvider.getUriForFile(
+            activity,
+            "${activity.packageName}.archive.files",
+            file
+        )
+    }
+
+    val result = Intent().apply {
+        data = selectedUris.first()
+
+        clipData = android.content.ClipData.newRawUri(
+            "Archive",
+            selectedUris.first()
+        ).apply {
+            selectedUris.drop(1).forEach { uri ->
+                addItem(android.content.ClipData.Item(uri))
+            }
+        }
+
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    activity.runOnUiThread {
+        activity.setResult(android.app.Activity.RESULT_OK, result)
+        activity.finish()
+    }
+}
+
+AsyncFunction("cancelPicker") {
+    val activity = appContext.currentActivity
+
+    if (
+        activity != null &&
+        activity.intent.action ==
+            "com.jcorreiacarvalho.archive.PICK_FILES"
+    ) {
+        activity.runOnUiThread {
+            activity.setResult(android.app.Activity.RESULT_CANCELED)
+            activity.finish()
+        }
+    }
+}
 
     Function("hasAccess") {
       allowed()

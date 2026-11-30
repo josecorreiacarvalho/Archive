@@ -20,7 +20,18 @@ export type StorageVolume = {
   readOnly: boolean;
 };
 
+export type PickerRequest = {
+  type: "audio" | "video";
+  multiple: boolean;
+};
+
 type ArchiveStorageModule = {
+  getPickerRequest(): PickerRequest | null;
+
+  finishPicker(uris: string[]): Promise<void>;
+
+  cancelPicker(): Promise<void>;
+
   getVolumes(): Promise<StorageVolume[]>;
 
   deleteEmptyDirectory(uri: string): Promise<void>;
