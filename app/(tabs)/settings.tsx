@@ -1,164 +1,605 @@
-import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+import {
+  definirNotificacoesAtivas,
+  notificacoesAtivas,
+  sincronizarLembretes,
+  obterConfiguracaoReforco,
+  definirReforcoAtivo,
+  definirIntervaloReforco,
+  type IntervaloReforco,
+} from "../../notificacoes";
 
 export default function SettingsScreen() {
-  return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Ajustes</Text>
-      </View>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
+  const [ativas, setAtivas] = useState(true);
+  const [ocupado, setOcupado] = useState(false);
+  const [reforco, setReforco] = useState(false);
+  const [intervalo, setIntervalo] =
+    useState<IntervaloReforco>(15);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const valor = await notificacoesAtivas();
+        const configuracao = await obterConfiguracaoReforco();
+
+        setAtivas(valor);
+        setReforco(configuracao.ativo);
+        setIntervalo(configuracao.intervalo);
+
+        if (valor) await sincronizarLembretes();
+      } catch {
+        Alert.alert(
+          "Notificações",
+          "Não foi possível verificar os lembretes.",
+        );
+      }
+    })();
+  }, []);
+
+  async function alternarNotificacoes(valor: boolean) {
+    setOcupado(true);
+
+    try {
+      const autorizado =
+        await definirNotificacoesAtivas(valor);
+
+      setAtivas(valor);
+
+      if (valor && !autorizado) {
+        Alert.alert(
+          "Permissão necessária",
+          "Autorize as notificações do MedHora nas configurações do Android.",
+        );
+      }
+    } catch {
+      Alert.alert(
+        "Erro",
+        "Não foi possível atualizar os lembretes.",
+      );
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function alternarReforco(valor: boolean) {
+    setOcupado(true);
+
+    try {
+      await definirReforcoAtivo(valor);
+      setReforco(valor);
+    } catch {
+      Alert.alert(
+        "Erro",
+        "Não foi possível atualizar o reforço.",
+      );
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function alterarIntervalo(
+    valor: IntervaloReforco,
+  ) {
+    setOcupado(true);
+
+    try {
+      await definirIntervaloReforco(valor);
+      setIntervalo(valor);
+    } catch {
+      Alert.alert(
+        "Erro",
+        "Não foi possível alterar o intervalo.",
+      );
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  function renderInterruptor(
+    ligado: boolean,
+    acao: () => void,
+    desabilitado: boolean,
+    rotulo: string,
+  ) {
+    return (
+      <Pressable
+        onPress={acao}
+        disabled={desabilitado}
+        accessibilityRole="switch"
+        accessibilityLabel={rotulo}
+        accessibilityState={{
+          checked: ligado,
+          disabled: desabilitado,
+        }}
+        style={[
+          styles.interruptor,
+          {
+            backgroundColor: ligado
+              ? "#166534"
+              : "#7F1D1D",
+            borderColor: ligado
+              ? "#4ADE80"
+              : "#F87171",
+            opacity: desabilitado ? 0.5 : 1,
+          },
+        ]}
       >
-        <View style={styles.card}>
-          <View style={styles.appHeader}>
-            <View style={styles.iconBox}>
-              <Ionicons name="folder-open-outline" size={30} color="#67E8F9" />
-            </View>
-            <View style={styles.appInfo}>
-              <Text style={styles.cardTitle}>Archive</Text>
-              <Text style={styles.version}>Versão 1.0.6</Text>
-            </View>
-          </View>
-          <Text style={styles.description}>
-            Seus arquivos organizados, do seu jeito.
-          </Text>
-          <View style={styles.divider} />
-          <View style={styles.sectionHeader}>
-            <Ionicons
-              name="shield-checkmark-outline"
-              size={22}
-              color="#67E8F9"
-            />
-            <Text style={styles.sectionTitle}>Acesso às pastas</Text>
-          </View>
-          <Text style={styles.description}>
-            Autorize o acesso ao armazenamento para visualizar e gerenciar os
-            arquivos do celular.
-          </Text>
-          <Text style={styles.description}>
-            Na aba Arquivos, você também pode acessar pendrives e cartões de
-            memória reconhecidos pelo Android.
-          </Text>
-        </View>
-        <View style={styles.developerCard}>
-          <View style={styles.developerInfo}>
-            <Text style={styles.developerLabel}>Desenvolvido por</Text>
-            <Text style={styles.name}>José C Carvalho</Text>
-            <Image
-              source={require("../../assets/images/rubrica-dark.png")}
-              style={styles.signature}
-              resizeMode="contain"
-              accessibilityLabel="Rubrica de José C Carvalho"
-            />
-          </View>
-          <Image
-            source={require("../../assets/images/foto-jose.png")}
-            style={styles.photo}
-            accessibilityLabel="Foto de José C Carvalho"
+        <View
+          style={[
+            styles.interruptorCirculo,
+            {
+              alignSelf: ligado
+                ? "flex-end"
+                : "flex-start",
+            },
+          ]}
+        >
+          <Ionicons
+            name={ligado ? "checkmark" : "close"}
+            size={20}
+            color={ligado ? "#166534" : "#991B1B"}
           />
         </View>
-      </ScrollView>
+      </Pressable>
+    );
+  }
+
+  function renderEstado(ligado: boolean) {
+    return (
+      <View style={styles.linhaEstado}>
+        <View
+          style={[
+            styles.pontoEstado,
+            {
+              backgroundColor: ligado
+                ? "#22C55E"
+                : "#F87171",
+            },
+          ]}
+        />
+
+        <Text
+          style={[
+            styles.textoEstado,
+            {
+              color: ligado ? "#86EFAC" : "#FCA5A5",
+            },
+          ]}
+        >
+          {ligado ? "Ligado" : "Desligado"}
+        </Text>
+      </View>
+    );
+  }
+
+  const reforcoLigado = ativas && reforco;
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.topo}>
+        <Text style={styles.titulo}>⚙️ Ajustes</Text>
+
+        <Text style={styles.subtitulo}>
+          Informações sobre o MedHora
+        </Text>
+      </View>
+
+<View style={[styles.conteudo, styles.conteudoInterno]}>
+        {/* Card 1: notificações principais */}
+
+        <View style={styles.cartaoNotificacoes}>
+          <View style={styles.linhaNotificacoes}>
+            <View style={styles.textoNotificacoes}>
+              <Text style={styles.tituloNotificacoes}>
+                🔔 Lembretes de medicamentos
+              </Text>
+
+              <Text style={styles.descricaoNotificacoes}>
+                Ativar avisos nos horários cadastrados
+              </Text>
+
+              {renderEstado(ativas)}
+            </View>
+
+            {renderInterruptor(
+              ativas,
+              () => alternarNotificacoes(!ativas),
+              ocupado,
+              "Ativar ou desativar notificações",
+            )}
+          </View>
+        </View>
+
+        {/* Card 2: reforço de notificações */}
+
+        <View style={styles.cartaoNotificacoes}>
+          <View style={styles.linhaNotificacoes}>
+            <View style={styles.textoNotificacoes}>
+              <Text style={styles.tituloNotificacoes}>
+                🔔 Reforço de notificações
+              </Text>
+
+              <Text style={styles.descricaoNotificacoes}>
+                Avisar até marcar como tomado
+              </Text>
+
+              {renderEstado(reforcoLigado)}
+            </View>
+
+            {renderInterruptor(
+              reforcoLigado,
+              () => alternarReforco(!reforco),
+              ocupado || !ativas,
+              "Ativar ou desativar reforço",
+            )}
+          </View>
+
+          <View style={styles.separador} />
+
+          <Text style={styles.tituloIntervalo}>
+            Repetir lembrete a cada:
+          </Text>
+
+          <View style={styles.linhaIntervalos}>
+            {([15, 30, 60] as IntervaloReforco[]).map(
+              (minutos) => {
+                const selecionado =
+                  intervalo === minutos;
+
+                return (
+                  <Pressable
+                    key={minutos}
+                    disabled={!reforcoLigado || ocupado}
+                    onPress={() =>
+                      alterarIntervalo(minutos)
+                    }
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: selecionado,
+                      disabled:
+                        !reforcoLigado || ocupado,
+                    }}
+                    style={[
+                      styles.botaoIntervalo,
+                      selecionado &&
+                        styles.botaoIntervaloAtivo,
+                      !reforcoLigado &&
+                        styles.botaoDesativado,
+                    ]}
+                  >
+                    <Text style={styles.textoIntervalo}>
+                      {minutos} min
+                    </Text>
+                  </Pressable>
+                );
+              },
+            )}
+          </View>
+
+        </View>
+
+        {/* Card 3: informações compactas */}
+
+        <View style={styles.cartao}>
+          <View style={styles.iconeFundo}>
+            <Ionicons
+              name="medical-outline"
+              size={30}
+              color="#93C5FD"
+            />
+          </View>
+
+          <View style={styles.dadosApp}>
+            <Text style={styles.nomeApp}>MedHora</Text>
+
+            <Text style={styles.descricao}>
+              Seu companheiro para lembrar dos medicamentos
+            </Text>
+
+            <View style={styles.versaoFundo}>
+              <Text style={styles.versao}>
+                Versão 2.1
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Card 4: desenvolvimento */}
+
+        <View style={styles.cartaoDesenvolvimento}>
+          <View style={styles.dadosDesenvolvedor}>
+            <Text style={styles.secao}>
+              Desenvolvido por
+            </Text>
+
+            <Text style={styles.creditos}>
+              José C Carvalho
+            </Text>
+
+            <Image
+              source={require("../../assets/images/rubrica-dark.png")}
+              style={styles.rubrica}
+              resizeMode="contain"
+            />
+          </View>
+
+          <Image
+            source={require("../../assets/images/foto-jose.png")}
+            style={styles.foto}
+            resizeMode="cover"
+          />
+        </View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "transparent" },
-  header: {
-    paddingTop: 250,
+  container: {
+    flex: 1,
+    backgroundColor: "transparent",
+  },
+
+  topo: {
+    paddingTop: 50,
     paddingHorizontal: 20,
-    paddingBottom: 10,
-    alignItems: "center",
+    paddingBottom: 0,
   },
-  title: { color: "#FFFFFF", fontFamily: "Poppins_600SemiBold", fontSize: 25 },
-  scroll: { flex: 1, marginBottom: 70 },
-  content: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 5, gap: 25 },
-  card: {
-    backgroundColor: "rgba(100, 170, 220, 0.25)",
+
+  titulo: {
+    fontFamily: "Poppins_700Bold",
+    fontSize: 28,
+    color: "#1F2937",
+    textAlign: "center",
+  },
+
+  subtitulo: {
+    fontFamily: "Poppins_400Regular",
+    color: "#1F2937",
+    fontSize: 15,
+    textAlign: "center",
+    marginTop: 8,
+  },
+
+conteudo: {
+  flex: 1,
+  marginBottom: 1
+},
+
+  conteudoInterno: {
+    paddingHorizontal: 10,
+    paddingTop: 12,
+    paddingBottom: 90,
+  },
+
+  cartaoNotificacoes: {
+    backgroundColor: "rgba(31, 41, 55, 0.70)",
     borderWidth: 1,
-    borderColor: "rgba(125, 211, 252, 0.50)",
+    borderColor: "#BBF7D0",
     borderRadius: 18,
-    padding: 15,
-    gap: 10,
+    padding: 16,
+    marginBottom: 12,
   },
-  appHeader: {
+
+  linhaNotificacoes: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
     gap: 12,
   },
-  iconBox: {
+
+  textoNotificacoes: {
+    flex: 1,
+  },
+
+  tituloNotificacoes: {
+    fontFamily: "Poppins_600SemiBold",
+    color: "#FFFFFF",
+    fontSize: 16,
+  },
+
+  descricaoNotificacoes: {
+    fontFamily: "Poppins_400Regular",
+    color: "#CBD5E1",
+    fontSize: 13,
+    marginTop: 5,
+    lineHeight: 19,
+  },
+
+  linhaEstado: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    marginTop: 8,
+  },
+
+  pontoEstado: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+
+  textoEstado: {
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 13,
+  },
+
+  interruptor: {
+    width: 66,
+    height: 34,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 3,
+    justifyContent: "center",
+  },
+
+  interruptorCirculo: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 3,
+  },
+
+  separador: {
+    height: 1,
+    backgroundColor: "#64748B",
+    marginVertical: 1,
+  },
+
+tituloIntervalo: {
+  fontFamily: "Poppins_500Medium",
+  color: "#FFFFFF",
+  fontSize: 12,
+  marginBottom: 5,
+},
+
+  linhaIntervalos: {
+    flexDirection: "row",
+    gap: 8,
+  },
+
+botaoIntervalo: {
+  flex: 1,
+  backgroundColor: "rgba(17, 24, 39, 0.45)",
+  borderWidth: 1,
+  borderColor: "#64748B",
+  borderRadius: 10,
+  paddingVertical: 7,
+  alignItems: "center",
+},
+
+  botaoIntervaloAtivo: {
+    backgroundColor: "rgba(37, 99, 235, 0.85)",
+    borderColor: "#93C5FD",
+  },
+
+  botaoDesativado: {
+    opacity: 0.4,
+  },
+
+  textoIntervalo: {
+    fontFamily: "Poppins_600SemiBold",
+    color: "#FFFFFF",
+    fontSize: 14,
+  },
+
+  descricaoReforco: {
+    fontFamily: "Poppins_400Regular",
+    color: "#CBD5E1",
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 10,
+  },
+
+  cartao: {
+    backgroundColor: "rgba(31, 41, 55, 0.70)",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    borderRadius: 18,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 12,
+  },
+
+  iconeFundo: {
+    backgroundColor: "rgba(30, 58, 138, 0.70)",
     width: 54,
     height: 54,
     borderRadius: 14,
-    backgroundColor: "rgba(125, 211, 252, 0.20)",
     alignItems: "center",
     justifyContent: "center",
   },
-  appInfo: { justifyContent: "center" },
-  cardTitle: {
-    color: "#FFFFFF",
-    fontFamily: "Poppins_600SemiBold",
-    fontSize: 22,
+
+  dadosApp: {
+    flex: 1,
   },
-  version: { color: "#E0F2FE", fontFamily: "Poppins_500Medium", fontSize: 11 },
-  description: {
-    color: "#E0F2FE",
+
+  nomeApp: {
+    fontFamily: "Poppins_700Bold",
+    color: "#FFFFFF",
+    fontSize: 20,
+  },
+
+  descricao: {
     fontFamily: "Poppins_400Regular",
+    color: "#CBD5E1",
     fontSize: 12,
-    lineHeight: 19,
-    textAlign: "center",
+    lineHeight: 18,
+    marginTop: 2,
   },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
+
+  versaoFundo: {
+    backgroundColor: "rgba(17, 24, 39, 0.45)",
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginTop: 5,
+    alignSelf: "flex-start",
   },
-  sectionTitle: {
-    color: "#FFFFFF",
+
+  versao: {
     fontFamily: "Poppins_600SemiBold",
-    fontSize: 15,
+    color: "#D1D5DB",
+    fontSize: 11,
   },
-  divider: {
-    height: 1,
-    width: "100%",
-    backgroundColor: "rgba(125, 211, 252, 0.30)",
-    marginVertical: 2,
-  },
-  developerCard: {
+
+  cartaoDesenvolvimento: {
+    backgroundColor: "rgba(31, 41, 55, 0.70)",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    borderRadius: 18,
+    padding: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(100, 170, 220, 0.25)",
-    borderWidth: 1,
-    borderColor: "rgba(125, 211, 252, 0.50)",
-    borderRadius: 18,
-    padding: 12,
-    gap: 10,
+    gap: 12,
   },
-  developerInfo: {
+
+  dadosDesenvolvedor: {
     flex: 1,
-    justifyContent: "center",
     alignItems: "flex-start",
   },
-  developerLabel: {
-    color: "#E0F2FE",
+
+  secao: {
     fontFamily: "Poppins_400Regular",
-    fontSize: 11,
-    marginBottom: 5,
+    color: "#CBD5E1",
+    fontSize: 12,
+    marginBottom: 8,
   },
-  name: { color: "#FFFFFF", fontFamily: "Poppins_600SemiBold", fontSize: 16 },
-  signature: { width: 130, height: 55, marginTop: 5 },
-  photo: {
-    width: 100,
-    height: 130,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: "#67E8F9",
-    resizeMode: "cover",
+
+  foto: {
+    width: 90,
+    height: 120,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+  },
+
+  creditos: {
+    fontFamily: "Poppins_600SemiBold",
+    color: "#FFFFFF",
+    fontSize: 16,
+    textAlign: "center",
+  },
+
+  rubrica: {
+    width: 90,
+    height: 70,
+    marginTop: 7,
+    alignSelf: "center",
   },
 });
