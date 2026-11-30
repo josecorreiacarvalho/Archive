@@ -114,6 +114,13 @@ export default function FilesScreen({
   const opening = useRef(false);
   const [selected, setSelected] = useState<Item | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [marked, setMarked] = useState<Item[]>([]);
+  const [confirmMarked, setConfirmMarked] = useState(false);
+  function toggleMarked(item: Item) {
+    setMarked(previous => previous.some(entry => entry.uri === item.uri)
+      ? previous.filter(entry => entry.uri !== item.uri)
+      : [...previous, item]);
+  }
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState("");
   const [path, setPath] = useState<Directory[]>([]);
@@ -274,7 +281,7 @@ export default function FilesScreen({
           void refresh(true);
         }
       });
-      return () => subscription.remove();
+      return () => { subscription.remove(); setMarked([]); setConfirmMarked(false); };
     }, [refresh]),
   );
 
@@ -488,11 +495,7 @@ export default function FilesScreen({
         await new File(item.uri).delete();
       }
 
-      setMessage(
-        item.folder
-          ? "Pasta excluída com sucesso."
-          : "Arquivo excluído com sucesso.",
-      );
+
     } catch (error) {
       setMessage(
         item.folder
@@ -511,6 +514,41 @@ export default function FilesScreen({
         lock.current = false;
         setBusy(false);
       }
+    }
+  }
+  async function deleteMarked() {
+    if (!marked.length || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setConfirmMarked(false);
+    const targets = [...marked];
+    setMarked([]);
+    const failures: string[] = [];
+    for (const item of targets) {
+      try {
+        if (item.folder) {
+          if (!ArchiveStorage || typeof ArchiveStorage.deleteDirectory !== "function") {
+            throw new Error("Exclusão de pastas indisponível.");
+          }
+          await ArchiveStorage.deleteDirectory(item.uri);
+        } else {
+          await new File(item.uri).delete();
+        }
+      } catch {
+        failures.push(item.name);
+      }
+    }
+    cache.current.clear();
+    storageRevision++;
+    let refreshFailed = false;
+    try { await load(path); }
+    catch { refreshFailed = true; }
+    finally { lock.current = false; setBusy(false); }
+    if (failures.length || refreshFailed) {
+      setMessage([
+        failures.length ? `Não foi possível concluir a exclusão de ${failures.length} item(ns): ${failures.join(", ")}. Parte do conteúdo das pastas pode ter sido excluída.` : "",
+        refreshFailed ? "Não foi possível atualizar a lista. Toque em Atualizar." : "",
+      ].filter(Boolean).join("\n\n"));
     }
   }
   function closeMenu() {
@@ -717,24 +755,6 @@ export default function FilesScreen({
         </Text>
       </View>
 
-      {screenTitle === "Arquivos" && !activeCategory && (
-        <Pressable
-          style={[styles.storageButton]}
-          onPress={showVolumes}
-          disabled={busy || volumeBusy}
-          accessibilityRole="button"
-          accessibilityLabel="Escolher armazenamento"
-        >
-          <Ionicons name="server-outline" size={20} color="#67E8F9" />
-          <Text style={[styles.screenButtonText, { flex: 1, color: "#FFFFFF" }]} numberOfLines={1}>
-            {volumeBusy
-              ? "Procurando armazenamentos..."
-              : (activeVolume?.name ?? "Armazenamento interno")}
-          </Text>
-          <Ionicons name="chevron-down" size={20} color="#E0F2FE" />
-        </Pressable>
-      )}
-
       {pickerMode && (
         <View style={[styles.toolbar, { marginBottom: 12 }]}>
           <Pressable
@@ -770,7 +790,35 @@ export default function FilesScreen({
         </View>
       )}
 
-      <View style={styles.toolbar}>
+      {marked.length > 0 && !pickerMode ? (
+        <View style={styles.toolbar}>
+          <Pressable style={styles.back} onPress={() => setMarked([])} accessibilityLabel="Cancelar seleção">
+            <Ionicons name="close-outline" size={24} color="#67E8F9" />
+          </Pressable>
+          <Text style={[styles.screenButtonText, { flex: 1 }]}>{marked.length} selecionado(s)</Text>
+          <Pressable style={styles.back} onPress={() => setConfirmMarked(true)} disabled={busy} accessibilityLabel="Excluir selecionados">
+            <Ionicons name="trash-outline" size={24} color="#F87171" />
+          </Pressable>
+        </View>
+      ) : (
+      <View style={[styles.toolbar, screenTitle === "Arquivos" && !activeCategory && { gap: 8 }]}>
+        {screenTitle === "Arquivos" && !activeCategory && !marked.length && (
+        <Pressable
+          style={styles.storageButton}
+          onPress={showVolumes}
+          disabled={busy || volumeBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Escolher armazenamento"
+        >
+          <Ionicons name="server-outline" size={16} color="#67E8F9" />
+          <Text style={[styles.screenButtonText, { flex: 1, fontSize: 11 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {volumeBusy
+              ? "Procurando armazenamentos..."
+              : (activeVolume?.name ?? "Armazenamento interno")}
+          </Text>
+          <Ionicons name="chevron-down" size={16} color="#E0F2FE" />
+        </Pressable>
+      )}
         {activeCategory && (
           <Pressable
             style={[styles.screenButton, styles.equalButton]}
@@ -786,7 +834,8 @@ export default function FilesScreen({
           </Pressable>
         )}
         <Pressable
-          style={[styles.screenButton, activeCategory && styles.equalButton]}
+          style={screenTitle === "Arquivos" && !activeCategory ? styles.compactButton : [styles.screenButton, activeCategory && styles.equalButton]}
+          accessibilityLabel={allowed ? "Atualizar" : "Autorizar"}
           onPress={allowed ? () => refresh(true) : authorize}
           disabled={busy}
         >
@@ -795,13 +844,13 @@ export default function FilesScreen({
             size={21}
             color="#67E8F9"
           />
-          <Text style={styles.screenButtonText}>
-            {allowed ? "Atualizar" : "Autorizar"}
-          </Text>
+          {(screenTitle !== "Arquivos" || activeCategory) && (
+            <Text style={styles.screenButtonText}>{allowed ? "Atualizar" : "Autorizar"}</Text>
+          )}
         </Pressable>
         {!pickerMode && allowed && path.length > 0 && !activeCategory && (
           <Pressable
-            style={styles.back}
+            style={screenTitle === "Arquivos" ? styles.compactButton : styles.back}
             onPress={() => setFolderMenu(true)}
             disabled={busy}
             accessibilityLabel="Opções da pasta"
@@ -811,7 +860,7 @@ export default function FilesScreen({
         )}
         {path.length > 1 && !activeCategory && (
           <Pressable
-            style={styles.back}
+            style={screenTitle === "Arquivos" ? styles.compactButton : styles.back}
             onPress={() => navigate(path.slice(0, -1))}
             disabled={busy}
             accessibilityLabel="Voltar"
@@ -820,6 +869,8 @@ export default function FilesScreen({
           </Pressable>
         )}
       </View>
+
+      )}
 
       {path.length > 0 && (
         <View style={styles.pathArea}>
@@ -845,6 +896,7 @@ export default function FilesScreen({
       ) : (
         <FlatList
           data={filtered}
+          extraData={marked}
           numColumns={2}
           columnWrapperStyle={styles.columns}
           style={styles.scroll}
@@ -883,6 +935,10 @@ export default function FilesScreen({
             <View
               style={[
                 styles.row,
+                !pickerMode && marked.some(entry => entry.uri === item.uri) && {
+                  borderColor: "#4ADE80",
+                  backgroundColor: "rgba(22,163,74,0.25)",
+                },
                 pickerMode &&
                   pickerSelected.some((entry) => entry.uri === item.uri) && {
                     borderColor: "#4ADE80",
@@ -892,7 +948,13 @@ export default function FilesScreen({
             >
               <Pressable
                 style={styles.itemContent}
+                onLongPress={!pickerMode && allowed ? () => toggleMarked(item) : undefined}
+                delayLongPress={350}
                 onPress={() => {
+                  if (!pickerMode && marked.length) {
+                    toggleMarked(item);
+                    return;
+                  }
                   if (!pickerMode || item.folder) {
                     void openItem(item);
                     return;
@@ -926,7 +988,12 @@ export default function FilesScreen({
 
               </Pressable>
 
-              {!pickerMode && (
+              {!pickerMode && marked.length > 0 && marked.some(entry => entry.uri === item.uri) && (
+                <View pointerEvents="none" style={styles.moreButton}>
+                  <Ionicons name="checkmark-circle" size={24} color="#4ADE80" />
+                </View>
+              )}
+              {!pickerMode && !marked.length && (
                 <Pressable
                   onPress={() => {
                     setConfirmDelete(false);
@@ -951,6 +1018,20 @@ export default function FilesScreen({
         />
       )}
 
+      <Modal visible={confirmMarked} transparent animationType="fade" onRequestClose={() => setConfirmMarked(false)}>
+        <View style={styles.overlay}>
+          <View style={styles.alert}>
+            <Text style={styles.alertTitle}>Excluir {marked.length} item(ns)?</Text>
+            <Text style={styles.emptyText}>Os itens selecionados, incluindo todo o conteúdo das pastas, serão excluídos permanentemente. Esta ação não pode ser desfeita.</Text>
+            <Pressable style={[styles.button, { backgroundColor: "#FECACA", marginTop: 20 }]} onPress={deleteMarked}>
+              <Text style={styles.buttonText}>Excluir selecionados</Text>
+            </Pressable>
+            <Pressable style={[styles.menuOption, { justifyContent: "center" }]} onPress={() => setConfirmMarked(false)}>
+              <Text style={styles.buttonText}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={volumeMenu}
         transparent
@@ -1094,7 +1175,7 @@ export default function FilesScreen({
             <Text style={styles.alertTitle}>
               {confirmDelete
                 ? selected?.folder
-                  ? "Excluir pasta vazia?"
+                  ? "Excluir pasta?"
                   : "Excluir arquivo?"
                 : renaming
                   ? "Renomear arquivo"
@@ -1312,7 +1393,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "transparent",
-    paddingBottom: 80,
+    paddingBottom: 70,
   },
   header: {
     paddingTop: 210,
@@ -1340,16 +1421,27 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   storageButton: {
-    marginHorizontal: 20,
-    marginBottom: 12,
-    padding: 12,
+    flex: 1,
+    minWidth: 0,
+    height: 48,
+    paddingHorizontal: 8,
     borderRadius: 12,
     backgroundColor: "rgba(100,170,220,0.25)",
     borderWidth: 1,
     borderColor: "rgba(125,211,252,0.50)",
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 4,
+  },
+  compactButton: {
+    width: 44,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: "rgba(100,170,220,0.25)",
+    borderWidth: 1,
+    borderColor: "rgba(125,211,252,0.50)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   toolbar: {
     flexDirection: "row",
@@ -1427,7 +1519,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   list: {
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 47,
     paddingBottom: 10,
     gap: 10,
   },
