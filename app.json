@@ -33,7 +33,8 @@
         }
       ],
       "expo-sharing",
-      "expo-font"
+      "expo-font",
+      "./plugins/withArchivePicker"
     ],
     "experiments": {
       "typedRoutes": true,
