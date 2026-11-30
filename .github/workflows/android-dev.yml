@@ -1,0 +1,111 @@
+name: Gerar APK Archive Dev
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Liberar espaço em disco
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android/sdk/ndk
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          df -h
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Verificar TypeScript
+        run: npx tsc --noEmit
+
+      - name: Configurar Archive Dev
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const config = JSON.parse(
+            fs.readFileSync('app.json', 'utf8')
+          );
+
+          config.expo.name = 'Archive Dev';
+          config.expo.scheme = 'archive-dev';
+
+          fs.writeFileSync(
+            'app.json',
+            JSON.stringify(config, null, 2)
+          );
+          NODE
+
+      - name: Gerar projeto Android
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Configurar identificador Dev
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          arquivo = Path("android/app/build.gradle")
+          codigo = arquivo.read_text()
+
+          original = "buildTypes {"
+          novo = 'buildTypes {'
+
+          if original not in codigo:
+              raise RuntimeError("buildTypes não encontrado")
+
+          import re
+
+          codigo, quantidade = re.subn(
+              r"(buildTypes\s*\{\s*debug\s*\{)",
+              r'\1\n            applicationIdSuffix ".dev"',
+              codigo,
+              count=1
+          )
+
+          if quantidade != 1:
+              raise RuntimeError("Configuração Debug não encontrada")
+
+          arquivo.write_text(codigo)
+          PY
+
+      - name: Gerar APK Debug
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --max-workers=2
+
+      - name: Preparar APK
+        run: |
+          mkdir -p apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk apk/Archive-Dev.apk
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Archive-Dev
+          path: apk/Archive-Dev.apk
+          retention-days: 15

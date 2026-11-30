@@ -1312,7 +1312,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "transparent",
-    paddingBottom: 70,
+    paddingBottom: 80,
   },
   header: {
     paddingTop: 210,
@@ -1428,7 +1428,7 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 25,
+    paddingBottom: 10,
     gap: 10,
   },
   columns: {
