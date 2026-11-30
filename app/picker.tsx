@@ -4,7 +4,7 @@ import FilesScreen from "./(tabs)/archive";
 export default function PickerScreen() {
   return (
     <ImageBackground
-      source={require("../assets/images/archive-arquivos.png")}
+      source={require("../assets/images/archive-fundo.png")}
       style={styles.background}
       resizeMode="cover"
     >

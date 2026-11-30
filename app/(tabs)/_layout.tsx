@@ -1,21 +1,11 @@
-import { Tabs, usePathname } from "expo-router";
+import { Tabs } from "expo-router";
 import { ImageBackground, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
 export default function TabLayout() {
-  const pathname = usePathname();
-
-  const fundo = pathname.endsWith("/settings")
-    ? require("../../assets/images/archive-ajustes.png")
-    : pathname.endsWith("/downloads")
-      ? require("../../assets/images/archive-downloads.png")
-      : pathname.endsWith("/archive")
-        ? require("../../assets/images/archive-arquivos.png")
-        : require("../../assets/images/archive-inicio.png");
-
   return (
     <ImageBackground
-      source={fundo}
+      source={require("../../assets/images/archive-fundo.png")}
       style={styles.background}
       resizeMode="cover"
     >
@@ -40,7 +30,7 @@ export default function TabLayout() {
           },
 
           tabBarActiveTintColor: "#67E8F9",
-          tabBarInactiveTintColor: "#CBD5E1",
+          tabBarInactiveTintColor: "#E0F2FE",
 
           tabBarStyle: styles.tabBar,
 
@@ -56,8 +46,8 @@ export default function TabLayout() {
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name={focused ? "grid" : "grid-outline"}
-                color={focused ? "#67E8F9" : "#CBD5E1"}
-                size={23}
+                color={focused ? "#67E8F9" : "#E0F2FE"}
+                size={25}
               />
             ),
           }}
@@ -70,8 +60,8 @@ export default function TabLayout() {
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name={focused ? "folder-open" : "folder-open-outline"}
-                color={focused ? "#67E8F9" : "#CBD5E1"}
-                size={23}
+                color={focused ? "#67E8F9" : "#E0F2FE"}
+                size={25}
               />
             ),
           }}
@@ -84,8 +74,8 @@ export default function TabLayout() {
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name={focused ? "download" : "download-outline"}
-                color={focused ? "#67E8F9" : "#CBD5E1"}
-                size={23}
+                color={focused ? "#67E8F9" : "#E0F2FE"}
+                size={25}
               />
             ),
           }}
@@ -98,8 +88,8 @@ export default function TabLayout() {
             tabBarIcon: ({ focused }) => (
               <Ionicons
                 name={focused ? "settings" : "settings-outline"}
-                color={focused ? "#67E8F9" : "#CBD5E1"}
-                size={23}
+                color={focused ? "#67E8F9" : "#E0F2FE"}
+                size={25}
               />
             ),
           }}
@@ -127,12 +117,12 @@ const styles = StyleSheet.create({
     paddingTop: 5,
     paddingBottom: 5,
 
-    backgroundColor: "rgba(12,24,38,0.30)",
+    backgroundColor: "rgba(100,170,220,0.25)",
 
     borderRadius: 18,
     borderWidth: 1,
     borderTopWidth: 1,
-    borderColor: "rgba(184,221,244,0.35)",
+    borderColor: "rgba(125,211,252,0.50)",
 
     elevation: 0,
     shadowOpacity: 0,

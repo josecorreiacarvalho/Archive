@@ -19,7 +19,10 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <View
-        style={[styles.header, { paddingTop: Math.max(140, insets.top + 130) }]}
+        style={[
+          styles.header,
+          { paddingTop: Math.max(205, insets.top + 150) },
+        ]}
       >
         <Text style={styles.title}>Seus arquivos organizados</Text>
         <Text style={styles.subtitle}>
@@ -56,7 +59,10 @@ export default function HomeScreen() {
         ].map((category) => (
           <Pressable
             key={category.title}
-            style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.card,
+              pressed && styles.pressed,
+            ]}
             onPress={() =>
               router.push({
                 pathname: "/archive",
@@ -66,15 +72,27 @@ export default function HomeScreen() {
             accessibilityRole="button"
           >
             <View style={styles.iconBox}>
-              <Ionicons name={category.icon} size={30} color="#67E8F9" />
+              <Ionicons
+                name={category.icon}
+                size={30}
+                color="#67E8F9"
+              />
             </View>
 
             <View style={styles.cardText}>
-              <Text style={styles.cardTitle}>{category.title}</Text>
-              <Text style={styles.cardDescription}>{category.description}</Text>
+              <Text style={styles.cardTitle}>
+                {category.title}
+              </Text>
+              <Text style={styles.cardDescription}>
+                {category.description}
+              </Text>
             </View>
 
-            <Ionicons name="chevron-forward" size={22} color="#CBD5E1" />
+            <Ionicons
+              name="chevron-forward"
+              size={22}
+              color="#67E8F9"
+            />
           </Pressable>
         ))}
       </ScrollView>
@@ -113,105 +131,126 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "transparent",
   },
+
   header: {
     paddingHorizontal: 22,
-    paddingBottom: 18,
+    paddingBottom: 10,
     alignItems: "center",
+    transform: [{ translateY: 9 }],
   },
+
   title: {
     fontFamily: "Poppins_600SemiBold",
-    color: "#F1F5F9",
+    color: "#FFFFFF",
     fontSize: 23,
     textAlign: "center",
   },
+
   subtitle: {
     fontFamily: "Poppins_400Regular",
-    color: "#CBD5E1",
+    color: "#E0F2FE",
     fontSize: 14,
     lineHeight: 21,
     textAlign: "center",
     marginTop: 8,
   },
+
   scroll: {
     flex: 1,
+    marginBottom: 80,
   },
+
   content: {
     paddingHorizontal: 20,
-    paddingTop: 30,
-    paddingBottom: 40,
+    paddingTop: 10,
+    paddingBottom: 12,
     gap: 14,
   },
-  card: {
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
-    borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.35)",
-    borderRadius: 18,
-    padding: 18,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
+
+card: {
+  height: 112,
+  backgroundColor: "rgba(100,170,220,0.25)",
+  borderWidth: 1,
+  borderColor: "rgba(125,211,252,0.50)",
+  borderRadius: 18,
+  padding: 18,
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 14,
+},
+
   pressed: {
     opacity: 0.75,
   },
-  iconBox: {
-    width: 54,
-    height: 54,
-    borderRadius: 15,
-    backgroundColor: "rgba(8, 145, 178, 0.20)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+
+ iconBox: {
+  width: 54,
+  height: 54,
+  borderRadius: 15,
+  backgroundColor: "rgba(125,211,252,0.20)",
+  alignItems: "center",
+  justifyContent: "center",
+},
+
+
   cardText: {
     flex: 1,
   },
+
   cardTitle: {
-    fontFamily: "Poppins_600SemiBold",
-    color: "#FFFFFF",
-    fontSize: 18,
-  },
+  fontFamily: "Poppins_600SemiBold",
+  color: "#FFFFFF",
+  fontSize: 18,
+},
+
   cardDescription: {
     fontFamily: "Poppins_400Regular",
-    color: "#CBD5E1",
+    color: "#E0F2FE",
     fontSize: 13,
     lineHeight: 20,
     marginTop: 5,
   },
+
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    backgroundColor: "rgba(15,40,65,0.25)",
     justifyContent: "center",
     alignItems: "center",
     padding: 24,
   },
+
   alertCard: {
     width: "100%",
     maxWidth: 340,
-    backgroundColor: "rgba(15, 23, 42, 0.70)",
+    backgroundColor: "rgba(235,247,255,0.90)",
     borderWidth: 1,
-    borderColor: "rgba(148, 163, 184, 0.35)",
+    borderColor: "rgba(255,255,255,0.85)",
     borderRadius: 20,
     padding: 24,
   },
+
   alertTitle: {
-    color: "#FFFFFF",
+    color: "#0C3455",
     fontFamily: "Poppins_600SemiBold",
     fontSize: 20,
     marginBottom: 12,
   },
+
   alertMessage: {
-    color: "#CBD5E1",
+    color: "#334155",
     fontFamily: "Poppins_400Regular",
     fontSize: 14,
     lineHeight: 23,
   },
+
   alertButton: {
-    backgroundColor: "rgba(8, 145, 178, 0.80)",
+    backgroundColor: "rgba(3,105,161,0.85)",
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: "center",
     marginTop: 24,
   },
+
   alertButtonText: {
     color: "#FFFFFF",
     fontFamily: "Poppins_600SemiBold",

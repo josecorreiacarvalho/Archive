@@ -48,7 +48,7 @@ Function("getPickerRequest") {
     val activity = appContext.currentActivity
     val intent = activity?.intent
 
-    if (intent?.action != "com.jcorreiacarvalho.archive.PICK_FILES") {
+    if (intent == null || !intent.getBooleanExtra("archive_picker", false)) {
         null
     } else {
         mapOf(
@@ -68,7 +68,7 @@ AsyncFunction("finishPicker") { uris: List<String> ->
 
     val request = activity.intent
 
-    check(request.action == "com.jcorreiacarvalho.archive.PICK_FILES") {
+    check(request.getBooleanExtra("archive_picker", false)) {
         "Seletor externo não está ativo."
     }
 
@@ -134,11 +134,7 @@ AsyncFunction("finishPicker") { uris: List<String> ->
 AsyncFunction("cancelPicker") {
     val activity = appContext.currentActivity
 
-    if (
-        activity != null &&
-        activity.intent.action ==
-            "com.jcorreiacarvalho.archive.PICK_FILES"
-    ) {
+    if (activity != null && activity.intent.getBooleanExtra("archive_picker", false)) {
         activity.runOnUiThread {
             activity.setResult(android.app.Activity.RESULT_CANCELED)
             activity.finish()
