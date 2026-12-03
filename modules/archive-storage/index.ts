@@ -21,7 +21,18 @@ export type StorageVolume = {
 };
 
 export type PickerRequest = {
-  type: "audio" | "video" | "pdf";
+  type:
+    | "audio"
+    | "video"
+    | "image"
+    | "pdf"
+    | "txt"
+    | "doc"
+    | "docx"
+    | "xls"
+    | "xlsx"
+    | "ppt"
+    | "pptx";
   multiple: boolean;
 };
 

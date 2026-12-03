@@ -52,11 +52,20 @@ Function("getPickerRequest") {
         null
     } else {
         mapOf(
-            "type" to when (intent.type) {
-                "video/*" -> "video"
-                "application/pdf" -> "pdf"
-                else -> "audio"
-            },
+          "type" to when (intent.type) {
+              "audio/*" -> "audio"
+              "video/*" -> "video"
+              "image/*" -> "image"
+              "application/pdf" -> "pdf"
+              "text/plain" -> "txt"
+              "application/msword" -> "doc"
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+              "application/vnd.ms-excel" -> "xls"
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+              "application/vnd.ms-powerpoint" -> "ppt"
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+              else -> throw IllegalArgumentException("Tipo de arquivo incompatível.")
+          },
             "multiple" to intent.getBooleanExtra(
                 Intent.EXTRA_ALLOW_MULTIPLE, false
             )
@@ -85,11 +94,30 @@ AsyncFunction("finishPicker") { uris: List<String> ->
     require(uris.isNotEmpty())
     require(multiple || uris.size == 1)
 
-    val expectedType = when (request.type) {
-        "video/*" -> "video/"
-        "audio/*" -> "audio/"
-        "application/pdf" -> "application/pdf"
-        else -> throw IllegalArgumentException("Tipo de arquivo incompatível.")
+          val allowedExtensions = when (request.type) {
+          "audio/*" -> setOf("mp3", "m4a", "aac", "wav", "ogg", "flac", "opus")
+          "video/*" -> setOf("mp4", "mkv", "mov", "avi", "webm", "3gp", "m4v")
+          "image/*" -> setOf("jpg", "jpeg", "png")
+          "application/pdf" -> setOf("pdf")
+          "text/plain" -> setOf("txt")
+          "application/msword" -> setOf("doc")
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> setOf("docx")
+          "application/vnd.ms-excel" -> setOf("xls")
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> setOf("xlsx")
+          "application/vnd.ms-powerpoint" -> setOf("ppt")
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> setOf("pptx")
+          else -> throw IllegalArgumentException("Tipo de arquivo incompatível.")
+      }
+
+val selectedUris = uris.distinct().map { uri ->
+    val file = checkedPath(uri, false)
+
+    require(file.isFile)
+
+    val extension = file.extension.lowercase(Locale.ROOT)
+
+    require(extension in allowedExtensions) {
+        "Tipo de arquivo incompatível."
     }
 
     val selectedUris = uris.distinct().map { uri ->

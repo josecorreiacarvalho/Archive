@@ -47,7 +47,19 @@ class ArchivePickerActivity : MainActivity() {
 
         if (
             intent.action != "com.jcorreiacarvalho.archive.PICK_FILES" ||
-            intent.type !in listOf("audio/*", "video/*", "application/pdf")
+            intent.type !in listOf(
+    "audio/*",
+    "video/*",
+    "image/*",
+    "application/pdf",
+    "text/plain",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+)
         ) {
             super.onCreate(savedInstanceState)
             finish()
