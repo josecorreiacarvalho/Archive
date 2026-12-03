@@ -21,7 +21,7 @@ export type StorageVolume = {
 };
 
 export type PickerRequest = {
-  type: "audio" | "video";
+  type: "audio" | "video" | "pdf";
   multiple: boolean;
 };
 

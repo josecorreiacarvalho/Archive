@@ -8,13 +8,10 @@ module.exports = function withArchivePicker(config) {
     async (config) => {
       const pasta = path.join(
         config.modRequest.platformProjectRoot,
-        "app/src/main/java/com/jcorreiacarvalho/archive"
+        "app/src/main/java/com/jcorreiacarvalho/archive",
       );
 
-      const mainActivity = path.join(
-        pasta,
-        "MainActivity.kt"
-      );
+      const mainActivity = path.join(pasta, "MainActivity.kt");
 
       let codigo = fs.readFileSync(mainActivity, "utf8");
 
@@ -25,16 +22,13 @@ module.exports = function withArchivePicker(config) {
 
         codigo = codigo.replace(
           "class MainActivity :",
-          "open class MainActivity :"
+          "open class MainActivity :",
         );
       }
 
       fs.writeFileSync(mainActivity, codigo);
 
-      const pickerActivity = path.join(
-        pasta,
-        "ArchivePickerActivity.kt"
-      );
+      const pickerActivity = path.join(pasta, "ArchivePickerActivity.kt");
 
       fs.writeFileSync(
         pickerActivity,
@@ -53,7 +47,7 @@ class ArchivePickerActivity : MainActivity() {
 
         if (
             intent.action != "com.jcorreiacarvalho.archive.PICK_FILES" ||
-            intent.type !in listOf("audio/*", "video/*")
+            intent.type !in listOf("audio/*", "video/*", "application/pdf")
         ) {
             super.onCreate(savedInstanceState)
             finish()
@@ -78,7 +72,7 @@ class ArchivePickerActivity : MainActivity() {
         finish()
     }
 }
-`
+`,
       );
 
       console.log("[ArchivePicker] Configurado com sucesso.");

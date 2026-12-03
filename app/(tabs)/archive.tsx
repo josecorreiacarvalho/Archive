@@ -69,9 +69,11 @@ export default function FilesScreen({
   const [pickerSelected, setPickerSelected] = useState<Item[]>([]);
 
   const pickerExtensions =
-    pickerRequest?.type === "video"
-      ? extensions["Vídeos"]
-      : extensions["Músicas"];
+    pickerRequest?.type === "pdf"
+      ? ["pdf"]
+      : pickerRequest?.type === "video"
+        ? extensions["Vídeos"]
+        : extensions["Músicas"];
 
   async function confirmPicker() {
     if (!ArchiveStorage || !pickerSelected.length) return;
@@ -740,7 +742,9 @@ export default function FilesScreen({
       <View style={styles.header}>
         <Text style={styles.title}>
           {pickerMode
-            ? pickerRequest?.type === "video"
+            ? pickerRequest?.type === "pdf"
+              ? pickerRequest.multiple ? "Selecionar PDFs" : "Selecionar PDF"
+              : pickerRequest?.type === "video"
               ? "Selecionar vídeo"
               : pickerRequest?.multiple
                 ? "Selecionar áudios"

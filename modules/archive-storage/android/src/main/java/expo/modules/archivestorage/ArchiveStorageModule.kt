@@ -52,9 +52,11 @@ Function("getPickerRequest") {
         null
     } else {
         mapOf(
-            "type" to if (
-                intent.type == "video/*"
-            ) "video" else "audio",
+            "type" to when (intent.type) {
+                "video/*" -> "video"
+                "application/pdf" -> "pdf"
+                else -> "audio"
+            },
             "multiple" to intent.getBooleanExtra(
                 Intent.EXTRA_ALLOW_MULTIPLE, false
             )
@@ -83,10 +85,11 @@ AsyncFunction("finishPicker") { uris: List<String> ->
     require(uris.isNotEmpty())
     require(multiple || uris.size == 1)
 
-    val expectedType = if (request.type == "video/*") {
-        "video/"
-    } else {
-        "audio/"
+    val expectedType = when (request.type) {
+        "video/*" -> "video/"
+        "audio/*" -> "audio/"
+        "application/pdf" -> "application/pdf"
+        else -> throw IllegalArgumentException("Tipo de arquivo incompatível.")
     }
 
     val selectedUris = uris.distinct().map { uri ->
@@ -99,7 +102,7 @@ AsyncFunction("finishPicker") { uris: List<String> ->
                 file.extension.lowercase(Locale.ROOT)
             )
 
-        require(mime?.startsWith(expectedType) == true) {
+        require(if (expectedType == "application/pdf") mime == expectedType else mime?.startsWith(expectedType) == true) {
             "Tipo de arquivo incompatível."
         }
 
