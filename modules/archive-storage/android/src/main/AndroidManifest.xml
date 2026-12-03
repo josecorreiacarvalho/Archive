@@ -21,7 +21,18 @@
       android:name="com.jcorreiacarvalho.archive.ArchivePickerActivity"
       android:exported="true"
       android:screenOrientation="portrait"
-      android:launchMode="standard" />
+      android:launchMode="standard">
+
+      <intent-filter>
+        <action android:name="com.jcorreiacarvalho.archive.PICK_FILES" />
+        <category android:name="android.intent.category.DEFAULT" />
+
+        <data android:mimeType="audio/*" />
+        <data android:mimeType="video/*" />
+        <data android:mimeType="application/pdf" />
+      </intent-filter>
+
+    </activity>
 
   </application>
 
