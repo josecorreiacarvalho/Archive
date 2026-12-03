@@ -120,20 +120,6 @@ val selectedUris = uris.distinct().map { uri ->
         "Tipo de arquivo incompatível."
     }
 
-    val selectedUris = uris.distinct().map { uri ->
-        val file = checkedPath(uri, false)
-
-        require(file.isFile)
-
-        val mime = MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(
-                file.extension.lowercase(Locale.ROOT)
-            )
-
-        require(if (expectedType == "application/pdf") mime == expectedType else mime?.startsWith(expectedType) == true) {
-            "Tipo de arquivo incompatível."
-        }
-
         FileProvider.getUriForFile(
             activity,
             "${activity.packageName}.archive.files",
