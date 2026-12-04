@@ -248,6 +248,76 @@ AsyncFunction("cancelPicker") {
       Uri.fromFile(child).toString()
     }
 
+    AsyncFunction("extractZip") { uri: String, destinationUri: String?, newFolder: Boolean ->
+      check(allowed()) { "Autorize o armazenamento." }
+      val source = checkedPath(uri, false)
+      require(source.isFile && source.extension.equals("zip", true)) { "ZIP inválido." }
+      val parent = if (destinationUri == null) source.parentFile!! else checkedPath(destinationUri)
+      require(parent.isDirectory && parent.canWrite()) { "Destino indisponível ou somente leitura." }
+      val created = mutableListOf<File>()
+      val extracted = mutableListOf<String>()
+      try {
+        val root = if (newFolder) {
+          val folder = File(parent, source.nameWithoutExtension)
+          require(folder.name.isNotBlank() && folder.name != "." && folder.name != "..")
+          check(folder.mkdir()) { "Já existe uma pasta com esse nome ou não foi possível criá-la." }
+          created.add(folder)
+          folder.canonicalFile
+        } else parent.canonicalFile
+        fun ensureDirectory(dir: File) {
+          if (dir == root) return
+          check(dir.path.startsWith(root.path + File.separator)) { "Caminho ZIP inválido." }
+          ensureDirectory(dir.parentFile!!)
+          check(!java.nio.file.Files.isSymbolicLink(dir.toPath())) { "Link não permitido." }
+          if (!dir.exists()) {
+            check(dir.mkdir()) { "Não foi possível criar a pasta." }
+            created.add(dir)
+          }
+          check(dir.isDirectory) { "Conflito de nomes no destino." }
+        }
+        var total = 0L
+        var count = 0
+        java.util.zip.ZipFile(source).use { zip ->
+          val entries = zip.entries()
+          while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            check(++count <= 20000) { "ZIP contém entradas demais." }
+            val name = entry.name.trimEnd('/')
+            require(name.isNotEmpty() && !name.startsWith('/') && !name.contains('\\') &&
+              name.split('/').all { it.isNotEmpty() && it != "." && it != ".." && !it.contains(':') && it.none { c -> c.code < 32 } }) { "Caminho ZIP inválido." }
+            val target = File(root, name)
+            check(target.canonicalPath.startsWith(root.path + File.separator)) { "Caminho ZIP inválido." }
+            if (entry.isDirectory) ensureDirectory(target) else {
+              ensureDirectory(target.parentFile!!)
+              check(!java.nio.file.Files.isSymbolicLink(target.toPath()) && target.createNewFile()) { "Já existe: $name" }
+              created.add(target)
+              zip.getInputStream(entry).use { input ->
+                target.outputStream().use { output ->
+                  val buffer = ByteArray(65536)
+                  while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    check(total <= 8L * 1024 * 1024 * 1024) { "Limite de extração de 8 GB excedido." }
+                    output.write(buffer, 0, n)
+                  }
+                }
+              }
+              extracted.add(target.absolutePath)
+            }
+          }
+        }
+        val context = appContext.reactContext
+        if (context != null && extracted.isNotEmpty()) {
+          android.media.MediaScannerConnection.scanFile(context, extracted.toTypedArray(), null, null)
+        }
+        Uri.fromFile(root).toString()
+      } catch (error: Exception) {
+        created.asReversed().forEach { it.delete() }
+        throw error
+      }
+    }
+
     AsyncFunction("openFile") { uri: String ->
       if (!allowed()) throw SecurityException("Autorize o armazenamento.")
       val context = appContext.reactContext ?: throw IllegalStateException("Aplicativo indisponível.")

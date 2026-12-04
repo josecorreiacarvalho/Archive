@@ -21,60 +21,31 @@ export type StorageVolume = {
 };
 
 export type PickerRequest = {
-  type:
-    | "audio"
-    | "video"
-    | "image"
-    | "pdf"
-    | "txt"
-    | "doc"
-    | "docx"
-    | "xls"
-    | "xlsx"
-    | "ppt"
-    | "pptx";
+  type: "audio" | "video" | "image" | "pdf" | "txt" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx";
   multiple: boolean;
 };
 
 type ArchiveStorageModule = {
   getPickerRequest(): PickerRequest | null;
-
   finishPicker(uris: string[]): Promise<void>;
-
   cancelPicker(): Promise<void>;
-
   getVolumes(): Promise<StorageVolume[]>;
-
   deleteEmptyDirectory(uri: string): Promise<void>;
-
   deleteDirectory(uri: string): Promise<void>;
-
   listDirectory(uri: string): Promise<StorageEntry[]>;
-
-  findFilesPage(
-    extensions: string[],
-    offset: number,
-    limit: number
-  ): Promise<{
+  findFilesPage(extensions: string[], offset: number, limit: number): Promise<{
     items: StorageEntry[];
     hasMore: boolean;
     nextOffset: number;
   }>;
-
   hasAccess(): boolean;
-
   createDirectory(uri: string, name: string): Promise<string>;
-
-  openFile(
-    uri: string
-  ): Promise<"opened" | "install_permission_required" | void>;
-
+  extractZip(uri: string, destinationUri: string | null, newFolder: boolean): Promise<string>;
+  openFile(uri: string): Promise<"opened" | "install_permission_required" | void>;
   requestAccess(): void;
-
   getStorageInfo(): Promise<StorageInfo>;
 };
 
-const ArchiveStorage =
-  requireOptionalNativeModule<ArchiveStorageModule>("ArchiveStorage");
+const ArchiveStorage = requireOptionalNativeModule<ArchiveStorageModule>("ArchiveStorage");
 
 export default ArchiveStorage;

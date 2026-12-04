@@ -11,6 +11,7 @@ import {
   Image,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -118,6 +119,9 @@ export default function FilesScreen({
   const [folderMenu, setFolderMenu] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const opening = useRef(false);
+  const [zipTarget, setZipTarget] = useState<Item | null>(null);
+  const [zipFolders, setZipFolders] = useState<Item[]>([]);
+  const [zipPath, setZipPath] = useState<string[]>([]);
   const [selected, setSelected] = useState<Item | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [marked, setMarked] = useState<Item[]>([]);
@@ -415,6 +419,7 @@ export default function FilesScreen({
       return;
     }
     const extension = item.name.split(".").pop()?.toLowerCase() ?? "";
+    if (extension === "zip") { setSelected(item); return; }
     if (extensions.Fotos.includes(extension)) {
       setPhotoUri(item.uri);
       return;
@@ -717,6 +722,46 @@ export default function FilesScreen({
       setBusy(false);
     }
   }
+  async function extractZip(item: Item, destination: string | null, newFolder: boolean) {
+    if (!ArchiveStorage || lock.current) return;
+    closeMenu();
+    setZipTarget(null);
+    lock.current = true;
+    setBusy(true);
+    try {
+      await ArchiveStorage.extractZip(item.uri, destination, newFolder);
+      cache.current.clear();
+      storageRevision++;
+      await load(path);
+      setMessage("Arquivos extraídos com sucesso.");
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function browseZip(item: Item, next: string[]) {
+    if (!ArchiveStorage || lock.current) return;
+    lock.current = true;
+    try {
+      const folders = next.length
+        ? (await ArchiveStorage.listDirectory(next[next.length - 1])).filter(entry => entry.folder)
+        : (await ArchiveStorage.getVolumes()).filter(volume => !volume.readOnly).map(volume => ({ uri: volume.uri, name: volume.name, folder: true }));
+      setZipFolders(folders);
+      setZipPath(next);
+      closeMenu();
+      setZipTarget(item);
+    } catch (error) {
+      setZipTarget(null);
+      closeMenu();
+      setMessage(errorText(error));
+    } finally {
+      lock.current = false;
+    }
+  }
+
   async function shareSelected() {
     if (!selected || lock.current) return;
     const item = selected;
@@ -1273,7 +1318,7 @@ export default function FilesScreen({
         onRequestClose={closeMenu}
       >
         <View style={styles.overlay}>
-          <View style={styles.alert}>
+          <View style={[styles.alert, { maxHeight: "90%" }]}><ScrollView keyboardShouldPersistTaps="handled">
             <Text style={styles.alertTitle}>
               {confirmDelete
                 ? selected?.folder
@@ -1336,7 +1381,7 @@ export default function FilesScreen({
               </>
             ) : (
               <>
-                <Pressable
+                {!(selected && !selected.folder && selected.name.toLowerCase().endsWith(".zip")) && <Pressable
                   style={[styles.menuOption, { marginTop: 12 }]}
                   onPress={() => {
                     const item = selected;
@@ -1351,8 +1396,24 @@ export default function FilesScreen({
                       ? "Instalar APK"
                       : "Abrir"}
                   </Text>
-                </Pressable>
+                </Pressable>}
 
+                {selected && !selected.folder && selected.name.toLowerCase().endsWith(".zip") && (
+                  <>
+                    <Pressable style={styles.menuOption} onPress={() => void extractZip(selected, null, false)}>
+                      <Ionicons name="download-outline" size={22} color="#0369A1" />
+                      <Text style={styles.buttonText}>Extrair aqui</Text>
+                    </Pressable>
+                    <Pressable style={styles.menuOption} onPress={() => void extractZip(selected, null, true)}>
+                      <Ionicons name="folder-outline" size={22} color="#0369A1" />
+                      <Text style={styles.buttonText}>Extrair para uma nova pasta</Text>
+                    </Pressable>
+                    <Pressable style={styles.menuOption} onPress={() => void browseZip(selected, [])}>
+                      <Ionicons name="folder-open-outline" size={22} color="#0369A1" />
+                      <Text style={styles.buttonText}>Extrair para outra pasta</Text>
+                    </Pressable>
+                  </>
+                )}
                 {!selected?.folder && (
                   <>
                     <Pressable
@@ -1428,10 +1489,30 @@ export default function FilesScreen({
             >
               <Text style={styles.buttonText}>Cancelar</Text>
             </Pressable>
+          </ScrollView>
           </View>
         </View>
       </Modal>
 
+      <Modal visible={zipTarget !== null} transparent animationType="fade" onRequestClose={() => setZipTarget(null)}>
+        <View style={styles.overlay}>
+          <View style={[styles.alert, { maxHeight: "85%" }]}>
+            <Text style={styles.alertTitle}>Escolher pasta de destino</Text>
+            {zipPath.length > 0 && <Pressable style={styles.menuOption} onPress={() => zipTarget && void browseZip(zipTarget, zipPath.slice(0, -1))}>
+              <Ionicons name="arrow-back" size={22} color="#0369A1" />
+              <Text style={styles.buttonText}>Voltar</Text>
+            </Pressable>}
+            <ScrollView style={{ flexGrow: 0 }}>
+              {zipFolders.map(folder => <Pressable key={folder.uri} style={styles.menuOption} onPress={() => zipTarget && void browseZip(zipTarget, [...zipPath, folder.uri])}>
+                <Ionicons name="folder-outline" size={22} color="#0369A1" />
+                <Text style={[styles.buttonText, { flex: 1 }]}>{folder.name}</Text>
+              </Pressable>)}
+            </ScrollView>
+            {zipPath.length > 0 && <Pressable style={styles.button} onPress={() => zipTarget && void extractZip(zipTarget, zipPath[zipPath.length - 1], false)}><Text style={styles.buttonText}>Extrair nesta pasta</Text></Pressable>}
+            <Pressable style={[styles.menuOption, { justifyContent: "center" }]} onPress={() => setZipTarget(null)}><Text style={styles.buttonText}>Cancelar</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={photoUri !== null}
         animationType="none"
