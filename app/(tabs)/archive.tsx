@@ -20,6 +20,7 @@ import {
 import ArchiveStorage, {
   type StorageVolume,
 } from "../../modules/archive-storage";
+
 type Item = {
   uri: string;
   name: string;
@@ -55,6 +56,10 @@ async function createShareDirectory() {
   return directory;
 }
 let storageRevision = 0;
+
+export function invalidateStorage() {
+  storageRevision++;
+}
 export default function FilesScreen({
   screenTitle = "Arquivos",
   screenSubtitle = "Explore suas pastas",
@@ -419,7 +424,10 @@ export default function FilesScreen({
       return;
     }
     const extension = item.name.split(".").pop()?.toLowerCase() ?? "";
-    if (extension === "zip") { setSelected(item); return; }
+    if (extension === "zip") {
+      setSelected(item);
+      return;
+    }
     if (extensions.Fotos.includes(extension)) {
       setPhotoUri(item.uri);
       return;
@@ -722,7 +730,11 @@ export default function FilesScreen({
       setBusy(false);
     }
   }
-  async function extractZip(item: Item, destination: string | null, newFolder: boolean) {
+  async function extractZip(
+    item: Item,
+    destination: string | null,
+    newFolder: boolean,
+  ) {
     if (!ArchiveStorage || lock.current) return;
     closeMenu();
     setZipTarget(null);
@@ -747,8 +759,16 @@ export default function FilesScreen({
     lock.current = true;
     try {
       const folders = next.length
-        ? (await ArchiveStorage.listDirectory(next[next.length - 1])).filter(entry => entry.folder)
-        : (await ArchiveStorage.getVolumes()).filter(volume => !volume.readOnly).map(volume => ({ uri: volume.uri, name: volume.name, folder: true }));
+        ? (await ArchiveStorage.listDirectory(next[next.length - 1])).filter(
+            (entry) => entry.folder,
+          )
+        : (await ArchiveStorage.getVolumes())
+            .filter((volume) => !volume.readOnly)
+            .map((volume) => ({
+              uri: volume.uri,
+              name: volume.name,
+              folder: true,
+            }));
       setZipFolders(folders);
       setZipPath(next);
       closeMenu();
@@ -1158,8 +1178,8 @@ export default function FilesScreen({
               Excluir {marked.length} item(ns)?
             </Text>
             <Text style={styles.emptyText}>
-              Os itens selecionados, incluindo todo o conteúdo das pastas, serão
-              excluídos permanentemente. Esta ação não pode ser desfeita.
+              Os itens selecionados serão movidos para a lixeira. Você poderá
+              restaurá-los nos Ajustes do Archive.
             </Text>
             <Pressable
               style={[
@@ -1168,7 +1188,7 @@ export default function FilesScreen({
               ]}
               onPress={deleteMarked}
             >
-              <Text style={styles.buttonText}>Excluir selecionados</Text>
+              <Text style={styles.buttonText}>Mover para a lixeira</Text>
             </Pressable>
             <Pressable
               style={[styles.menuOption, { justifyContent: "center" }]}
@@ -1318,198 +1338,272 @@ export default function FilesScreen({
         onRequestClose={closeMenu}
       >
         <View style={styles.overlay}>
-          <View style={[styles.alert, { maxHeight: "90%" }]}><ScrollView keyboardShouldPersistTaps="handled">
-            <Text style={styles.alertTitle}>
-              {confirmDelete
-                ? selected?.folder
-                  ? "Excluir pasta?"
-                  : "Excluir arquivo?"
-                : renaming
-                  ? "Renomear arquivo"
-                  : selected?.folder
-                    ? "Opções da pasta"
-                    : "Opções do arquivo"}
-            </Text>
+          <View style={[styles.alert, { maxHeight: "90%" }]}>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.alertTitle}>
+                {confirmDelete
+                  ? selected?.folder
+                    ? "Excluir pasta?"
+                    : "Excluir arquivo?"
+                  : renaming
+                    ? "Renomear arquivo"
+                    : selected?.folder
+                      ? "Opções da pasta"
+                      : "Opções do arquivo"}
+              </Text>
 
-            <Text style={styles.emptyText} numberOfLines={3}>
-              {selected?.name}
-            </Text>
+              <Text style={styles.emptyText} numberOfLines={3}>
+                {selected?.name}
+              </Text>
 
-            {confirmDelete ? (
-              <>
-                <Text style={[styles.emptyText, { marginTop: 12 }]}>
-                  {selected?.folder
-                    ? "A pasta e todos os seus arquivos e subpastas serão excluídos permanentemente. Esta ação não pode ser desfeita."
-                    : "O arquivo será excluído da pasta do celular. Esta ação não pode ser desfeita."}
-                </Text>
-
-                <Pressable
-                  style={[
-                    styles.button,
-                    { backgroundColor: "#FECACA", marginTop: 20 },
-                  ]}
-                  onPress={deleteSelected}
-                >
-                  <Text style={styles.buttonText}>
-                    {selected?.folder ? "Excluir pasta" : "Excluir arquivo"}
+              {confirmDelete ? (
+                <>
+                  <Text style={[styles.emptyText, { marginTop: 12 }]}>
+                    {selected?.folder
+                      ? "A pasta e todo o seu conteúdo serão movidos para a lixeira."
+                      : "O arquivo será movido para a lixeira. Você poderá restaurá-lo nos Ajustes."}
                   </Text>
-                </Pressable>
-              </>
-            ) : renaming ? (
-              <>
-                <TextInput
-                  style={[styles.input, { marginTop: 18 }]}
-                  value={newName}
-                  onChangeText={setNewName}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  accessibilityLabel="Novo nome do arquivo"
-                />
 
-                <Text
-                  style={[styles.emptyText, { fontSize: 12, marginTop: 8 }]}
-                >
-                  Mantenha a extensão do arquivo, como .jpg ou .pdf.
-                </Text>
+                  <Pressable
+                    style={[
+                      styles.button,
+                      { backgroundColor: "#FECACA", marginTop: 20 },
+                    ]}
+                    onPress={deleteSelected}
+                  >
+                    <Text style={styles.buttonText}>Mover para a lixeira</Text>
+                  </Pressable>
+                </>
+              ) : renaming ? (
+                <>
+                  <TextInput
+                    style={[styles.input, { marginTop: 18 }]}
+                    value={newName}
+                    onChangeText={setNewName}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    accessibilityLabel="Novo nome do arquivo"
+                  />
 
-                <Pressable
-                  style={[styles.button, { marginTop: 16 }]}
-                  onPress={renameSelected}
-                >
-                  <Text style={styles.buttonText}>Salvar nome</Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                {!(selected && !selected.folder && selected.name.toLowerCase().endsWith(".zip")) && <Pressable
-                  style={[styles.menuOption, { marginTop: 12 }]}
-                  onPress={() => {
-                    const item = selected;
-                    closeMenu();
-                    if (item) void openItem(item);
-                  }}
-                >
-                  <Ionicons name="open-outline" size={22} color="#0369A1" />
-
-                  <Text style={styles.buttonText}>
-                    {selected?.name.toLowerCase().endsWith(".apk")
-                      ? "Instalar APK"
-                      : "Abrir"}
+                  <Text
+                    style={[styles.emptyText, { fontSize: 12, marginTop: 8 }]}
+                  >
+                    Mantenha a extensão do arquivo, como .jpg ou .pdf.
                   </Text>
-                </Pressable>}
 
-                {selected && !selected.folder && selected.name.toLowerCase().endsWith(".zip") && (
-                  <>
-                    <Pressable style={styles.menuOption} onPress={() => void extractZip(selected, null, false)}>
-                      <Ionicons name="download-outline" size={22} color="#0369A1" />
-                      <Text style={styles.buttonText}>Extrair aqui</Text>
-                    </Pressable>
-                    <Pressable style={styles.menuOption} onPress={() => void extractZip(selected, null, true)}>
-                      <Ionicons name="folder-outline" size={22} color="#0369A1" />
-                      <Text style={styles.buttonText}>Extrair para uma nova pasta</Text>
-                    </Pressable>
-                    <Pressable style={styles.menuOption} onPress={() => void browseZip(selected, [])}>
-                      <Ionicons name="folder-open-outline" size={22} color="#0369A1" />
-                      <Text style={styles.buttonText}>Extrair para outra pasta</Text>
-                    </Pressable>
-                  </>
-                )}
-                {!selected?.folder && (
-                  <>
+                  <Pressable
+                    style={[styles.button, { marginTop: 16 }]}
+                    onPress={renameSelected}
+                  >
+                    <Text style={styles.buttonText}>Salvar nome</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  {!(
+                    selected &&
+                    !selected.folder &&
+                    selected.name.toLowerCase().endsWith(".zip")
+                  ) && (
                     <Pressable
-                      style={styles.menuOption}
-                      onPress={() => transferSelected(false)}
-                    >
-                      <Ionicons name="copy-outline" size={22} color="#0369A1" />
-
-                      <Text style={styles.buttonText}>
-                        Copiar para outra pasta
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      style={styles.menuOption}
-                      onPress={() => transferSelected(true)}
-                    >
-                      <Ionicons
-                        name="folder-open-outline"
-                        size={22}
-                        color="#0369A1"
-                      />
-
-                      <Text style={styles.buttonText}>
-                        Mover para outra pasta
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      style={styles.menuOption}
+                      style={[styles.menuOption, { marginTop: 12 }]}
                       onPress={() => {
-                        setNewName(selected?.name ?? "");
-                        setRenaming(true);
+                        const item = selected;
+                        closeMenu();
+                        if (item) void openItem(item);
                       }}
                     >
-                      <Ionicons
-                        name="pencil-outline"
-                        size={22}
-                        color="#0369A1"
-                      />
+                      <Ionicons name="open-outline" size={22} color="#0369A1" />
 
-                      <Text style={styles.buttonText}>Renomear</Text>
+                      <Text style={styles.buttonText}>
+                        {selected?.name.toLowerCase().endsWith(".apk")
+                          ? "Instalar APK"
+                          : "Abrir"}
+                      </Text>
                     </Pressable>
+                  )}
 
-                    <Pressable
-                      style={styles.menuOption}
-                      onPress={shareSelected}
-                    >
-                      <Ionicons
-                        name="share-social-outline"
-                        size={22}
-                        color="#0369A1"
-                      />
+                  {selected &&
+                    !selected.folder &&
+                    selected.name.toLowerCase().endsWith(".zip") && (
+                      <>
+                        <Pressable
+                          style={styles.menuOption}
+                          onPress={() => void extractZip(selected, null, false)}
+                        >
+                          <Ionicons
+                            name="download-outline"
+                            size={22}
+                            color="#0369A1"
+                          />
+                          <Text style={styles.buttonText}>Extrair aqui</Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.menuOption}
+                          onPress={() => void extractZip(selected, null, true)}
+                        >
+                          <Ionicons
+                            name="folder-outline"
+                            size={22}
+                            color="#0369A1"
+                          />
+                          <Text style={styles.buttonText}>
+                            Extrair para uma nova pasta
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.menuOption}
+                          onPress={() => void browseZip(selected, [])}
+                        >
+                          <Ionicons
+                            name="folder-open-outline"
+                            size={22}
+                            color="#0369A1"
+                          />
+                          <Text style={styles.buttonText}>
+                            Extrair para outra pasta
+                          </Text>
+                        </Pressable>
+                      </>
+                    )}
+                  {!selected?.folder && (
+                    <>
+                      <Pressable
+                        style={styles.menuOption}
+                        onPress={() => transferSelected(false)}
+                      >
+                        <Ionicons
+                          name="copy-outline"
+                          size={22}
+                          color="#0369A1"
+                        />
 
-                      <Text style={styles.buttonText}>Compartilhar</Text>
-                    </Pressable>
-                  </>
-                )}
-                <Pressable
-                  style={styles.menuOption}
-                  onPress={() => setConfirmDelete(true)}
-                >
-                  <Ionicons name="trash-outline" size={22} color="#B91C1C" />
+                        <Text style={styles.buttonText}>
+                          Copiar para outra pasta
+                        </Text>
+                      </Pressable>
 
-                  <Text style={styles.deleteText}>Excluir</Text>
-                </Pressable>
-              </>
-            )}
+                      <Pressable
+                        style={styles.menuOption}
+                        onPress={() => transferSelected(true)}
+                      >
+                        <Ionicons
+                          name="folder-open-outline"
+                          size={22}
+                          color="#0369A1"
+                        />
 
-            <Pressable
-              style={[styles.menuOption, { justifyContent: "center" }]}
-              onPress={closeMenu}
-            >
-              <Text style={styles.buttonText}>Cancelar</Text>
-            </Pressable>
-          </ScrollView>
+                        <Text style={styles.buttonText}>
+                          Mover para outra pasta
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={styles.menuOption}
+                        onPress={() => {
+                          setNewName(selected?.name ?? "");
+                          setRenaming(true);
+                        }}
+                      >
+                        <Ionicons
+                          name="pencil-outline"
+                          size={22}
+                          color="#0369A1"
+                        />
+
+                        <Text style={styles.buttonText}>Renomear</Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={styles.menuOption}
+                        onPress={shareSelected}
+                      >
+                        <Ionicons
+                          name="share-social-outline"
+                          size={22}
+                          color="#0369A1"
+                        />
+
+                        <Text style={styles.buttonText}>Compartilhar</Text>
+                      </Pressable>
+                    </>
+                  )}
+                  <Pressable
+                    style={styles.menuOption}
+                    onPress={() => setConfirmDelete(true)}
+                  >
+                    <Ionicons name="trash-outline" size={22} color="#B91C1C" />
+
+                    <Text style={styles.deleteText}>Excluir</Text>
+                  </Pressable>
+                </>
+              )}
+
+              <Pressable
+                style={[styles.menuOption, { justifyContent: "center" }]}
+                onPress={closeMenu}
+              >
+                <Text style={styles.buttonText}>Cancelar</Text>
+              </Pressable>
+            </ScrollView>
           </View>
         </View>
       </Modal>
 
-      <Modal visible={zipTarget !== null} transparent animationType="fade" onRequestClose={() => setZipTarget(null)}>
+      <Modal
+        visible={zipTarget !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setZipTarget(null)}
+      >
         <View style={styles.overlay}>
           <View style={[styles.alert, { maxHeight: "85%" }]}>
             <Text style={styles.alertTitle}>Escolher pasta de destino</Text>
-            {zipPath.length > 0 && <Pressable style={styles.menuOption} onPress={() => zipTarget && void browseZip(zipTarget, zipPath.slice(0, -1))}>
-              <Ionicons name="arrow-back" size={22} color="#0369A1" />
-              <Text style={styles.buttonText}>Voltar</Text>
-            </Pressable>}
+            {zipPath.length > 0 && (
+              <Pressable
+                style={styles.menuOption}
+                onPress={() =>
+                  zipTarget && void browseZip(zipTarget, zipPath.slice(0, -1))
+                }
+              >
+                <Ionicons name="arrow-back" size={22} color="#0369A1" />
+                <Text style={styles.buttonText}>Voltar</Text>
+              </Pressable>
+            )}
             <ScrollView style={{ flexGrow: 0 }}>
-              {zipFolders.map(folder => <Pressable key={folder.uri} style={styles.menuOption} onPress={() => zipTarget && void browseZip(zipTarget, [...zipPath, folder.uri])}>
-                <Ionicons name="folder-outline" size={22} color="#0369A1" />
-                <Text style={[styles.buttonText, { flex: 1 }]}>{folder.name}</Text>
-              </Pressable>)}
+              {zipFolders.map((folder) => (
+                <Pressable
+                  key={folder.uri}
+                  style={styles.menuOption}
+                  onPress={() =>
+                    zipTarget &&
+                    void browseZip(zipTarget, [...zipPath, folder.uri])
+                  }
+                >
+                  <Ionicons name="folder-outline" size={22} color="#0369A1" />
+                  <Text style={[styles.buttonText, { flex: 1 }]}>
+                    {folder.name}
+                  </Text>
+                </Pressable>
+              ))}
             </ScrollView>
-            {zipPath.length > 0 && <Pressable style={styles.button} onPress={() => zipTarget && void extractZip(zipTarget, zipPath[zipPath.length - 1], false)}><Text style={styles.buttonText}>Extrair nesta pasta</Text></Pressable>}
-            <Pressable style={[styles.menuOption, { justifyContent: "center" }]} onPress={() => setZipTarget(null)}><Text style={styles.buttonText}>Cancelar</Text></Pressable>
+            {zipPath.length > 0 && (
+              <Pressable
+                style={styles.button}
+                onPress={() =>
+                  zipTarget &&
+                  void extractZip(zipTarget, zipPath[zipPath.length - 1], false)
+                }
+              >
+                <Text style={styles.buttonText}>Extrair nesta pasta</Text>
+              </Pressable>
+            )}
+            <Pressable
+              style={[styles.menuOption, { justifyContent: "center" }]}
+              onPress={() => setZipTarget(null)}
+            >
+              <Text style={styles.buttonText}>Cancelar</Text>
+            </Pressable>
           </View>
         </View>
       </Modal>

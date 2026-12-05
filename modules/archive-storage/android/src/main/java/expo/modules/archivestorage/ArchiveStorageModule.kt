@@ -39,6 +39,14 @@ class ArchiveStorageModule : Module() {
     if (!volumeRoots().any { root -> (allowRoot && file == root) || file.path.startsWith(root.path + File.separator) }) {
       throw SecurityException("Armazenamento desconectado ou pasta fora dos volumes compartilhados.")
     }
+        require(
+      file.path.split(File.separator).none {
+        it.equals(".archive-trash", ignoreCase = true)
+      }
+    ) {
+      "A lixeira deve ser acessada pelos Ajustes."
+    }
+
     return file
   }
 
@@ -229,7 +237,13 @@ AsyncFunction("cancelPicker") {
           count++
           val path = cursor.getString(pathIndex) ?: continue
           val file = File(path)
-          if (!file.isFile || file.name.startsWith(".")) continue
+          if (
+    !file.isFile ||
+    file.name.startsWith(".") ||
+    file.path.split(File.separator).any {
+        it.equals(".archive-trash", ignoreCase = true)
+    }
+) continue
           result.add(mapOf("uri" to Uri.fromFile(file).toString(), "name" to (cursor.getString(nameIndex) ?: file.name), "folder" to false))
         }
       } ?: throw IllegalStateException("Não foi possível consultar o índice de mídia do Android.")
@@ -423,6 +437,39 @@ AsyncFunction("cancelPicker") {
 }
 
     AsyncFunction("getStorageInfo") {
+          AsyncFunction("moveToTrash") { uri: String ->
+      check(allowed()) { "Autorize o armazenamento." }
+
+      val context = appContext.reactContext
+        ?: error("Aplicativo indisponível.")
+
+      val source = checkedPath(uri, false)
+
+      ArchiveTrash.move(context, source)
+    }
+
+    AsyncFunction("getTrashInfo") {
+      val context = appContext.reactContext
+        ?: error("Aplicativo indisponível.")
+
+      ArchiveTrash.info(context)
+    }
+
+    AsyncFunction("restoreTrash") {
+      check(allowed()) { "Autorize o armazenamento." }
+
+      val context = appContext.reactContext
+        ?: error("Aplicativo indisponível.")
+
+      ArchiveTrash.restore(context)
+    }
+
+    AsyncFunction("emptyTrash") {
+      val context = appContext.reactContext
+        ?: error("Aplicativo indisponível.")
+
+      ArchiveTrash.empty(context)
+    }
       if (!allowed()) {
         throw SecurityException("Autorize o acesso a todos os arquivos nas configurações do Android.")
       }
