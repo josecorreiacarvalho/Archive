@@ -11,9 +11,7 @@ import {
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
-import ArchiveStorage, {
-  type TrashInfo,
-} from "../../modules/archive-storage";
+import ArchiveStorage, { type TrashInfo } from "../../modules/archive-storage";
 
 import { invalidateStorage } from "./archive";
 
@@ -43,8 +41,7 @@ function formatBytes(bytes: number): string {
 export default function SettingsScreen() {
   const [trashVisible, setTrashVisible] = useState(false);
 
-  const [trashInfo, setTrashInfo] =
-    useState<TrashInfo | null>(null);
+  const [trashInfo, setTrashInfo] = useState<TrashInfo | null>(null);
 
   const [busy, setBusy] = useState(false);
 
@@ -77,11 +74,7 @@ export default function SettingsScreen() {
 
       setTrashInfo(info);
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : String(error),
-      );
+      setMessage(error instanceof Error ? error.message : String(error));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -110,11 +103,11 @@ export default function SettingsScreen() {
         throw new Error("Lixeira indisponível.");
       }
 
-     const result = empty
-  ? await ArchiveStorage.emptyTrash()
-  : await ArchiveStorage.restoreTrash();
+      const result = empty
+        ? await ArchiveStorage.emptyTrash()
+        : await ArchiveStorage.restoreTrash();
 
-invalidateStorage();
+      invalidateStorage();
 
       setTrashInfo(null);
 
@@ -141,19 +134,14 @@ invalidateStorage();
     } catch (error) {
       setTrashInfo(null);
 
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : String(error),
-      );
+      setMessage(error instanceof Error ? error.message : String(error));
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
 
-  const actionsDisabled =
-    busy || !trashInfo || trashInfo.count === 0;
+  const actionsDisabled = busy || !trashInfo || trashInfo.count === 0;
 
   return (
     <View style={styles.container}>
@@ -171,21 +159,13 @@ invalidateStorage();
         <View style={styles.card}>
           <View style={styles.appHeader}>
             <View style={styles.iconBox}>
-              <Ionicons
-                name="folder-open-outline"
-                size={28}
-                color="#67E8F9"
-              />
+              <Ionicons name="folder-open-outline" size={28} color="#67E8F9" />
             </View>
 
             <View style={styles.appInfo}>
-              <Text style={styles.cardTitle}>
-                Archive
-              </Text>
+              <Text style={styles.cardTitle}>Archive</Text>
 
-              <Text style={styles.version}>
-                Versão 1.0.6
-              </Text>
+              <Text style={styles.version}>Versão 1.0.6</Text>
             </View>
           </View>
 
@@ -202,20 +182,17 @@ invalidateStorage();
               color="#67E8F9"
             />
 
-            <Text style={styles.sectionTitle}>
-              Acesso às pastas
-            </Text>
+            <Text style={styles.sectionTitle}>Acesso às pastas</Text>
           </View>
 
           <Text style={styles.description}>
-            Autorize o acesso ao armazenamento para
-            visualizar e gerenciar os arquivos do celular.
+            Autorize o acesso ao armazenamento para visualizar e gerenciar os
+            arquivos do celular.
           </Text>
 
           <Text style={styles.description}>
-            Na aba Arquivos, você também pode acessar
-            pendrives e cartões de memória reconhecidos
-            pelo Android.
+            Na aba Arquivos, você também pode acessar pendrives e cartões de
+            memória reconhecidos pelo Android.
           </Text>
         </View>
 
@@ -224,48 +201,30 @@ invalidateStorage();
         <Pressable
           onPress={openTrash}
           accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.trashCard,
-            pressed && styles.pressed,
-          ]}
+          style={({ pressed }) => [styles.trashCard, pressed && styles.pressed]}
         >
           <View style={styles.trashIconBox}>
-            <Ionicons
-              name="trash-outline"
-              size={27}
-              color="#67E8F9"
-            />
+            <Ionicons name="trash-outline" size={27} color="#67E8F9" />
           </View>
 
           <View style={styles.trashCardInfo}>
-            <Text style={styles.trashCardTitle}>
-              Lixeira
-            </Text>
+            <Text style={styles.trashCardTitle}>Lixeira</Text>
 
             <Text style={styles.trashCardDescription}>
-              Gerencie arquivos excluídos, recupere ou
-              exclua permanentemente.
+              Gerencie arquivos excluídos, recupere ou exclua permanentemente.
             </Text>
           </View>
 
-          <Ionicons
-            name="chevron-forward"
-            size={21}
-            color="#67E8F9"
-          />
+          <Ionicons name="chevron-forward" size={21} color="#67E8F9" />
         </Pressable>
 
         {/* DESENVOLVEDOR */}
 
         <View style={styles.developerCard}>
           <View style={styles.developerInfo}>
-            <Text style={styles.developerLabel}>
-              Desenvolvido por
-            </Text>
+            <Text style={styles.developerLabel}>Desenvolvido por</Text>
 
-            <Text style={styles.name}>
-              José C Carvalho
-            </Text>
+            <Text style={styles.name}>José C Carvalho</Text>
 
             <Image
               source={require("../../assets/images/rubrica-dark.png")}
@@ -303,29 +262,20 @@ invalidateStorage();
           <View style={styles.modalCard}>
             <View style={styles.modalIcon}>
               <Ionicons
-                name={
-                  confirmEmpty
-                    ? "warning-outline"
-                    : "trash-outline"
-                }
+                name={confirmEmpty ? "warning-outline" : "trash-outline"}
                 size={34}
-                color={
-                  confirmEmpty ? "#FCA5A5" : "#67E8F9"
-                }
+                color={confirmEmpty ? "#DC2626" : "#0369A1"}
               />
             </View>
 
             <Text style={styles.modalTitle}>
-              {confirmEmpty
-                ? "Esvaziar lixeira?"
-                : "Lixeira"}
+              {confirmEmpty ? "Esvaziar lixeira?" : "Lixeira"}
             </Text>
 
             {confirmEmpty ? (
               <>
                 <Text style={styles.modalDescription}>
-                  Todos os itens da lixeira serão excluídos
-                  permanentemente.
+                  Todos os itens da lixeira serão excluídos permanentemente.
                 </Text>
 
                 <Text style={styles.warningText}>
@@ -337,15 +287,9 @@ invalidateStorage();
                   onPress={() => processTrash(true)}
                   disabled={busy}
                 >
-                  <Ionicons
-                    name="trash-outline"
-                    size={21}
-                    color="#FFFFFF"
-                  />
+                  <Ionicons name="trash-outline" size={21} color="#FFFFFF" />
 
-                  <Text style={styles.buttonText}>
-                    Excluir permanentemente
-                  </Text>
+                  <Text style={styles.buttonText}>Excluir permanentemente</Text>
                 </Pressable>
 
                 <Pressable
@@ -353,9 +297,7 @@ invalidateStorage();
                   onPress={() => setConfirmEmpty(false)}
                   disabled={busy}
                 >
-                  <Text style={styles.buttonText}>
-                    Cancelar
-                  </Text>
+                  <Text style={styles.buttonText}>Cancelar</Text>
                 </Pressable>
               </>
             ) : (
@@ -366,9 +308,7 @@ invalidateStorage();
 
                 <View style={styles.statsCard}>
                   <View style={styles.statItem}>
-                    <Text style={styles.statLabel}>
-                      Itens na lixeira
-                    </Text>
+                    <Text style={styles.statLabel}>Itens na lixeira</Text>
 
                     <Text style={styles.statValue}>
                       {trashInfo?.count ?? "—"}
@@ -378,24 +318,15 @@ invalidateStorage();
                   <View style={styles.statDivider} />
 
                   <View style={styles.statItem}>
-                    <Text style={styles.statLabel}>
-                      Espaço ocupado
-                    </Text>
+                    <Text style={styles.statLabel}>Espaço ocupado</Text>
 
                     <Text style={styles.statValue}>
-                      {trashInfo
-                        ? formatBytes(trashInfo.totalBytes)
-                        : "—"}
+                      {trashInfo ? formatBytes(trashInfo.totalBytes) : "—"}
                     </Text>
                   </View>
                 </View>
 
-                {busy && (
-                  <ActivityIndicator
-                    size="small"
-                    color="#67E8F9"
-                  />
-                )}
+                {busy && <ActivityIndicator size="small" color="#67E8F9" />}
 
                 {!busy && trashInfo?.count === 0 && (
                   <Text style={styles.modalDescription}>
@@ -403,11 +334,7 @@ invalidateStorage();
                   </Text>
                 )}
 
-                {!!message && (
-                  <Text style={styles.message}>
-                    {message}
-                  </Text>
-                )}
+                {!!message && <Text style={styles.message}>{message}</Text>}
 
                 <Pressable
                   disabled={actionsDisabled}
@@ -417,15 +344,9 @@ invalidateStorage();
                     actionsDisabled && styles.disabled,
                   ]}
                 >
-                  <Ionicons
-                    name="refresh-outline"
-                    size={22}
-                    color="#67E8F9"
-                  />
+                  <Ionicons name="refresh-outline" size={22} color="#67E8F9" />
 
-                  <Text style={styles.buttonText}>
-                    Restaurar todos
-                  </Text>
+                  <Text style={styles.buttonText}>Restaurar todos</Text>
                 </Pressable>
 
                 <Pressable
@@ -436,28 +357,17 @@ invalidateStorage();
                     actionsDisabled && styles.disabled,
                   ]}
                 >
-                  <Ionicons
-                    name="trash-outline"
-                    size={21}
-                    color="#FFFFFF"
-                  />
+                  <Ionicons name="trash-outline" size={21} color="#FFFFFF" />
 
-                  <Text style={styles.buttonText}>
-                    Esvaziar lixeira
-                  </Text>
+                  <Text style={styles.buttonText}>Esvaziar lixeira</Text>
                 </Pressable>
 
                 <Pressable
                   disabled={busy}
                   onPress={closeTrash}
-                  style={[
-                    styles.closeButton,
-                    busy && styles.disabled,
-                  ]}
+                  style={[styles.closeButton, busy && styles.disabled]}
                 >
-                  <Text style={styles.buttonText}>
-                    Fechar
-                  </Text>
+                  <Text style={styles.buttonText}>Fechar</Text>
                 </Pressable>
               </>
             )}
@@ -492,12 +402,12 @@ const styles = StyleSheet.create({
     marginBottom: 70,
   },
 
-content: {
-  paddingHorizontal: 20,
-  paddingTop: 39,
-  paddingBottom: 5,
-  gap: 12,
-},
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 39,
+    paddingBottom: 5,
+    gap: 12,
+  },
 
   card: {
     backgroundColor: "rgba(100, 170, 220, 0.25)",
@@ -657,7 +567,7 @@ content: {
 
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 15, 30, 0.65)",
+    backgroundColor: "transparent",
     justifyContent: "center",
     alignItems: "center",
     padding: 24,
@@ -666,9 +576,9 @@ content: {
   modalCard: {
     width: "100%",
     maxWidth: 400,
-    backgroundColor: "#123450",
+    backgroundColor: "rgba(224, 242, 254, 0.90)",
     borderWidth: 1,
-    borderColor: "rgba(125, 211, 252, 0.65)",
+    borderColor: "rgba(255, 255, 255, 0.90)",
     borderRadius: 24,
     padding: 20,
     gap: 12,
@@ -679,20 +589,20 @@ content: {
     width: 62,
     height: 62,
     borderRadius: 19,
-    backgroundColor: "rgba(125, 211, 252, 0.15)",
+    backgroundColor: "rgba(3, 105, 161, 0.08)",
     justifyContent: "center",
     alignItems: "center",
   },
 
   modalTitle: {
-    color: "#FFFFFF",
+    color: "#0C3653",
     fontFamily: "Poppins_600SemiBold",
     fontSize: 22,
     textAlign: "center",
   },
 
   modalDescription: {
-    color: "#E0F2FE",
+    color: "#334155",
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
     lineHeight: 19,
@@ -703,7 +613,9 @@ content: {
     width: "100%",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(125, 211, 252, 0.12)",
+    backgroundColor: "rgba(255, 255, 255, 0.30)",
+    borderWidth: 1,
+    borderColor: "rgba(3, 105, 161, 0.15)",
     borderRadius: 16,
     paddingVertical: 15,
     paddingHorizontal: 5,
@@ -716,14 +628,14 @@ content: {
   },
 
   statLabel: {
-    color: "#BAE6FD",
+    color: "#334155",
     fontFamily: "Poppins_400Regular",
     fontSize: 10,
     textAlign: "center",
   },
 
   statValue: {
-    color: "#FFFFFF",
+    color: "#0C3653",
     fontFamily: "Poppins_600SemiBold",
     fontSize: 19,
     textAlign: "center",
@@ -732,16 +644,14 @@ content: {
   statDivider: {
     width: 1,
     height: 38,
-    backgroundColor: "rgba(125, 211, 252, 0.30)",
+    backgroundColor: "rgba(3, 105, 161, 0.20)",
   },
 
   restoreButton: {
     width: "100%",
     minHeight: 46,
     borderRadius: 13,
-    backgroundColor: "rgba(56, 189, 248, 0.22)",
-    borderWidth: 1,
-    borderColor: "rgba(125, 211, 252, 0.40)",
+    backgroundColor: "rgba(3, 105, 161, 0.08)",
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -753,7 +663,7 @@ content: {
     width: "100%",
     minHeight: 46,
     borderRadius: 13,
-    backgroundColor: "#B83240",
+    backgroundColor: "rgba(220, 38, 38, 0.08)",
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -765,32 +675,37 @@ content: {
     width: "100%",
     minHeight: 42,
     borderRadius: 13,
-    borderWidth: 1,
-    borderColor: "rgba(125, 211, 252, 0.35)",
     justifyContent: "center",
     alignItems: "center",
   },
 
   buttonText: {
-    color: "#FFFFFF",
+    color: "#0C3653",
+    fontFamily: "Poppins_500Medium",
+    fontSize: 13,
+    textAlign: "center",
+  },
+
+  deleteText: {
+    color: "#DC2626",
     fontFamily: "Poppins_500Medium",
     fontSize: 13,
     textAlign: "center",
   },
 
   disabled: {
-    opacity: 0.40,
+    opacity: 0.4,
   },
 
   warningText: {
-    color: "#FCA5A5",
+    color: "#DC2626",
     fontFamily: "Poppins_500Medium",
     fontSize: 12,
     textAlign: "center",
   },
 
   message: {
-    color: "#E0F2FE",
+    color: "#0C3653",
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
     lineHeight: 19,
