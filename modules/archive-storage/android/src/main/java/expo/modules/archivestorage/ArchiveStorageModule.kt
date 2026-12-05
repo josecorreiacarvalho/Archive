@@ -436,8 +436,7 @@ AsyncFunction("cancelPicker") {
   removeEntry(directory)
 }
 
-    AsyncFunction("getStorageInfo") {
-          AsyncFunction("moveToTrash") { uri: String ->
+    AsyncFunction("moveToTrash") { uri: String ->
       check(allowed()) { "Autorize o armazenamento." }
 
       val context = appContext.reactContext
@@ -449,6 +448,7 @@ AsyncFunction("cancelPicker") {
     }
 
     AsyncFunction("getTrashInfo") {
+      check(allowed()) { "Autorize o armazenamento." }
       val context = appContext.reactContext
         ?: error("Aplicativo indisponível.")
 
@@ -465,11 +465,14 @@ AsyncFunction("cancelPicker") {
     }
 
     AsyncFunction("emptyTrash") {
+      check(allowed()) { "Autorize o armazenamento." }
       val context = appContext.reactContext
         ?: error("Aplicativo indisponível.")
 
       ArchiveTrash.empty(context)
     }
+
+    AsyncFunction("getStorageInfo") {
       if (!allowed()) {
         throw SecurityException("Autorize o acesso a todos os arquivos nas configurações do Android.")
       }

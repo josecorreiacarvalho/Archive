@@ -507,23 +507,13 @@ export default function FilesScreen({
     setConfirmDelete(false);
 
     try {
-      if (item.folder) {
-        if (
-          !ArchiveStorage ||
-          typeof ArchiveStorage.deleteDirectory !== "function"
-        ) {
-          throw new Error("Instale o APK atualizado para excluir pastas.");
+      if (!ArchiveStorage || typeof ArchiveStorage.moveToTrash !== "function") {
+          throw new Error("Lixeira indisponível.");
         }
-
-        await ArchiveStorage.deleteDirectory(item.uri);
-      } else {
-        await new File(item.uri).delete();
-      }
+        await ArchiveStorage.moveToTrash(item.uri);
     } catch (error) {
       setMessage(
-        item.folder
-          ? "Não foi possível concluir a exclusão da pasta. Verifique as permissões. Parte do conteúdo pode ter sido excluída."
-          : "Não foi possível excluir o arquivo.",
+        "Não foi possível mover o item para a lixeira.\n\n" + errorText(error),
       );
     } finally {
       cache.current.clear();
@@ -549,17 +539,10 @@ export default function FilesScreen({
     const failures: string[] = [];
     for (const item of targets) {
       try {
-        if (item.folder) {
-          if (
-            !ArchiveStorage ||
-            typeof ArchiveStorage.deleteDirectory !== "function"
-          ) {
-            throw new Error("Exclusão de pastas indisponível.");
-          }
-          await ArchiveStorage.deleteDirectory(item.uri);
-        } else {
-          await new File(item.uri).delete();
+        if (!ArchiveStorage || typeof ArchiveStorage.moveToTrash !== "function") {
+          throw new Error("Lixeira indisponível.");
         }
+        await ArchiveStorage.moveToTrash(item.uri);
       } catch {
         failures.push(item.name);
       }
@@ -579,7 +562,7 @@ export default function FilesScreen({
       setMessage(
         [
           failures.length
-            ? `Não foi possível concluir a exclusão de ${failures.length} item(ns): ${failures.join(", ")}. Parte do conteúdo das pastas pode ter sido excluída.`
+            ? `Não foi possível mover ${failures.length} item(ns) para a lixeira: ${failures.join(", ")}.`
             : "",
           refreshFailed
             ? "Não foi possível atualizar a lista. Toque em Atualizar."
