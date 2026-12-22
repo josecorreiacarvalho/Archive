@@ -80,6 +80,14 @@ type ArchiveStorageModule = {
     name: string
   ): Promise<string>;
 
+  transferFile(
+    uri: string,
+    destinationUri: string,
+    move: boolean
+  ): Promise<{
+    moved: boolean;
+  }>;
+
   extractZip(
     uri: string,
     destinationUri: string | null,

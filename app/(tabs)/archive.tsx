@@ -488,6 +488,7 @@ export default function FilesScreen({
       created = true;
       cache.current.clear();
       storageRevision++;
+      Keyboard.dismiss();
       setCreatingFolder(false);
       setFolderName("");
 
@@ -582,6 +583,7 @@ export default function FilesScreen({
     }
   }
   function closeMenu() {
+    Keyboard.dismiss();
     setSelected(null);
     setConfirmDelete(false);
     setRenaming(false);
@@ -715,29 +717,17 @@ export default function FilesScreen({
   async function confirmTransfer() {
     if (!ArchiveStorage || !transferTarget || !transferPath.length || lock.current) return;
     const { item, move } = transferTarget;
-    const directory = new Directory(transferPath[transferPath.length - 1].uri);
+    const destinationUri = transferPath[transferPath.length - 1].uri;
     lock.current = true;
     setTransferBusy(true);
     setTransferError("");
-    let destination: File | null = null;
-    let created = false;
-    let completed = false;
     try {
-      const children = await ArchiveStorage.listDirectory(directory.uri);
-      if (children.some((entry) => entry.name.toLowerCase() === item.name.toLowerCase())) {
-        throw new Error("Já existe um arquivo com esse nome nesta pasta. Escolha outra pasta.");
-      }
-      const source = new File(item.uri);
-      destination = new File(directory, item.name);
-      await destination.create({ overwrite: false });
-      created = true;
-      await copyBlocks(source, destination);
-      completed = true;
-      let result = move ? "Arquivo movido para a pasta escolhida." : "Arquivo copiado para a pasta escolhida.";
-      if (move) {
-        try { await source.delete(); }
-        catch { result = "A cópia foi salva, mas não foi possível apagar o original. Os dois arquivos foram mantidos."; }
-      }
+      const transfer = await ArchiveStorage.transferFile(item.uri, destinationUri, move);
+      let result = move
+        ? transfer.moved
+          ? "Arquivo movido para a pasta escolhida."
+          : "A cópia foi salva, mas não foi possível apagar o original. Os dois arquivos foram mantidos."
+        : "Arquivo copiado para a pasta escolhida.";
       cache.current.clear();
       storageRevision++;
       setTransferTarget(null);
@@ -745,9 +735,6 @@ export default function FilesScreen({
       catch { result += " Não foi possível atualizar a lista. Toque em Atualizar."; }
       setMessage(result);
     } catch (error) {
-      if (destination && created && !completed) {
-        try { await destination.delete(); } catch { /* Preserve original error. */ }
-      }
       setTransferError(errorText(error));
     } finally { lock.current = false; setTransferBusy(false); }
   }
@@ -1308,8 +1295,9 @@ export default function FilesScreen({
           if (!folderBusy) setCreatingFolder(false);
         }}
       >
-        <View style={styles.overlay}>
-          <View style={styles.alert}>
+        <KeyboardAvoidingView behavior="height" style={styles.overlay}>
+          <View style={[styles.alert, { maxHeight: "95%", flexShrink: 1 }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }}>
             <Text style={styles.alertTitle}>Criar pasta</Text>
             <Text style={styles.emptyText}>Na pasta que está aberta</Text>
             <TextInput
@@ -1325,6 +1313,8 @@ export default function FilesScreen({
               autoCorrect={false}
               maxLength={120}
               editable={!folderBusy}
+              returnKeyType="done"
+              onSubmitEditing={() => void createFolder()}
               accessibilityLabel="Nome da nova pasta"
             />
             {!!folderError && (
@@ -1345,13 +1335,14 @@ export default function FilesScreen({
             </Pressable>
             <Pressable
               style={[styles.menuOption, { justifyContent: "center" }]}
-              onPress={() => setCreatingFolder(false)}
+              onPress={() => { Keyboard.dismiss(); setCreatingFolder(false); }}
               disabled={folderBusy}
             >
               <Text style={styles.buttonText}>Cancelar</Text>
             </Pressable>
+          </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       <Modal
         visible={selected !== null}
@@ -1359,8 +1350,8 @@ export default function FilesScreen({
         animationType="fade"
         onRequestClose={closeMenu}
       >
-        <View style={styles.overlay}>
-          <View style={[styles.alert, { maxHeight: "90%" }]}>
+        <KeyboardAvoidingView behavior="height" style={styles.overlay}>
+          <View style={[styles.alert, { maxHeight: "90%", flexShrink: 1 }]}>
             <ScrollView keyboardShouldPersistTaps="handled">
               <Text style={styles.alertTitle}>
                 {confirmDelete
@@ -1404,6 +1395,9 @@ export default function FilesScreen({
                     onChangeText={setNewName}
                     autoCapitalize="none"
                     autoCorrect={false}
+                    autoFocus
+                    returnKeyType="done"
+                    onSubmitEditing={() => void renameSelected()}
                     accessibilityLabel="Novo nome do arquivo"
                   />
 
@@ -1569,7 +1563,7 @@ export default function FilesScreen({
               </Pressable>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal

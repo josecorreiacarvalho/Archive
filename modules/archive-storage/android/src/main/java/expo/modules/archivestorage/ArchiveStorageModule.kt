@@ -262,6 +262,47 @@ AsyncFunction("cancelPicker") {
       Uri.fromFile(child).toString()
     }
 
+    AsyncFunction("transferFile") { uri: String, destinationUri: String, move: Boolean ->
+      check(allowed()) { "Autorize o armazenamento." }
+      val source = checkedPath(uri, false)
+      val parent = checkedPath(destinationUri)
+      require(source.isFile) { "Arquivo original indisponível." }
+      require(parent.isDirectory && parent.canWrite()) { "Destino indisponível ou somente leitura." }
+      val destination = File(parent, source.name)
+      check(parent.listFiles()?.none { it.name.equals(source.name, ignoreCase = true) } == true) {
+        "Já existe um arquivo com esse nome ou não foi possível consultar a pasta."
+      }
+      check(destination.createNewFile()) { "Não foi possível criar o arquivo de destino." }
+      try {
+        val expected = source.length()
+        val modified = source.lastModified()
+        val copied = source.inputStream().use { input ->
+          java.io.FileOutputStream(destination).use { output ->
+            val count = input.copyTo(output, 1024 * 1024)
+            output.fd.sync()
+            count
+          }
+        }
+        check(copied == expected && destination.length() == expected &&
+          source.length() == expected && source.lastModified() == modified) {
+          "O arquivo original mudou ou a cópia ficou incompleta."
+        }
+      } catch (error: Exception) {
+        destination.delete()
+        throw error
+      }
+      val removed = move && source.delete()
+      val context = appContext.reactContext
+      if (context != null) {
+        try {
+          android.media.MediaScannerConnection.scanFile(
+            context, arrayOf(source.absolutePath, destination.absolutePath), null, null
+          )
+        } catch (_: Exception) { }
+      }
+      mapOf("moved" to removed)
+    }
+
     AsyncFunction("extractZip") { uri: String, destinationUri: String?, newFolder: Boolean ->
       check(allowed()) { "Autorize o armazenamento." }
       val source = checkedPath(uri, false)
