@@ -1,6 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
-import * as FileSystem from "expo-file-system/legacy";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -124,6 +123,13 @@ export default function FilesScreen({
   const [folderMenu, setFolderMenu] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const opening = useRef(false);
+  const [transferTarget, setTransferTarget] = useState<{ item: Item; move: boolean } | null>(null);
+  const [transferPath, setTransferPath] = useState<Item[]>([]);
+  const [transferFolders, setTransferFolders] = useState<Item[]>([]);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferError, setTransferError] = useState("");
+  const [transferCreating, setTransferCreating] = useState(false);
+  const [transferName, setTransferName] = useState("");
   const [zipTarget, setZipTarget] = useState<Item | null>(null);
   const [zipFolders, setZipFolders] = useState<Item[]>([]);
   const [zipPath, setZipPath] = useState<string[]>([]);
@@ -646,73 +652,95 @@ export default function FilesScreen({
       setBusy(false);
     }
   }
-  async function transferSelected(move: boolean) {
-    if (!selected || lock.current) return;
-    const item = selected;
-    closeMenu();
+  async function readTransferFolders(next: Item[]) {
+    if (!ArchiveStorage) throw new Error("Armazenamento indisponível.");
+    const folders: Item[] = next.length
+      ? (await ArchiveStorage.listDirectory(next[next.length - 1].uri)).filter((entry) => entry.folder)
+      : (await ArchiveStorage.getVolumes()).filter((volume) => !volume.readOnly).map((volume) => ({ uri: volume.uri, name: volume.name, folder: true }));
+    setTransferFolders(folders.sort((a, b) => a.name.localeCompare(b.name, "pt-BR")));
+    setTransferPath(next);
+  }
+
+  async function browseTransfer(next: Item[]) {
+    if (lock.current) return;
     lock.current = true;
-    setBusy(true);
+    setTransferBusy(true);
+    setTransferError("");
+    setTransferCreating(false);
+    try { await readTransferFolders(next); }
+    catch (error) { setTransferError(errorText(error)); }
+    finally { lock.current = false; setTransferBusy(false); }
+  }
+
+  function transferSelected(move: boolean) {
+    if (!selected || selected.folder || lock.current) return;
+    setTransferTarget({ item: selected, move });
+    setTransferPath([]);
+    setTransferFolders([]);
+    closeMenu();
+    void browseTransfer([]);
+  }
+
+  async function createTransferFolder() {
+    if (!ArchiveStorage || lock.current || !transferPath.length) return;
+    const name = transferName.trim();
+    if (!name || name === "." || name === ".." || /[\\/<>:"|?*\u0000-\u001f]/.test(name)) {
+      setTransferError("Digite um nome válido para a pasta.");
+      return;
+    }
+    lock.current = true;
+    setTransferBusy(true);
+    setTransferError("");
+    try {
+      await ArchiveStorage.createDirectory(transferPath[transferPath.length - 1].uri, name);
+      cache.current.clear();
+      storageRevision++;
+      setTransferCreating(false);
+      await readTransferFolders(transferPath);
+    } catch (error) { setTransferError(errorText(error)); }
+    finally { lock.current = false; setTransferBusy(false); }
+  }
+
+  async function confirmTransfer() {
+    if (!ArchiveStorage || !transferTarget || !transferPath.length || lock.current) return;
+    const { item, move } = transferTarget;
+    const directory = new Directory(transferPath[transferPath.length - 1].uri);
+    lock.current = true;
+    setTransferBusy(true);
+    setTransferError("");
     let destination: File | null = null;
+    let created = false;
     let completed = false;
     try {
-      const permission =
-        await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
-      if (!permission.granted) return;
-      const directory = new Directory(permission.directoryUri);
-      const children = await directory.list();
-      if (
-        children.some(
-          (entry) => entry.name.toLowerCase() === item.name.toLowerCase(),
-        )
-      ) {
-        throw new Error(
-          "A pasta escolhida já contém um arquivo com esse nome. Escolha outra pasta ou renomeie o arquivo.",
-        );
+      const children = await ArchiveStorage.listDirectory(directory.uri);
+      if (children.some((entry) => entry.name.toLowerCase() === item.name.toLowerCase())) {
+        throw new Error("Já existe um arquivo com esse nome nesta pasta. Escolha outra pasta.");
       }
       const source = new File(item.uri);
-      const uri = await FileSystem.StorageAccessFramework.createFileAsync(
-        permission.directoryUri,
-        item.name,
-        source.type || "application/octet-stream",
-      );
-      destination = new File(uri);
+      destination = new File(directory, item.name);
+      await destination.create({ overwrite: false });
+      created = true;
       await copyBlocks(source, destination);
       completed = true;
+      let result = move ? "Arquivo movido para a pasta escolhida." : "Arquivo copiado para a pasta escolhida.";
       if (move) {
-        try {
-          await source.delete();
-        } catch {
-          cache.current.clear();
-          storageRevision++;
-          await load(path);
-          setMessage(
-            "A cópia foi salva, mas não foi possível apagar o original. Os dois arquivos foram mantidos.",
-          );
-          return;
-        }
+        try { await source.delete(); }
+        catch { result = "A cópia foi salva, mas não foi possível apagar o original. Os dois arquivos foram mantidos."; }
       }
       cache.current.clear();
       storageRevision++;
-      await load(path);
-      setMessage(
-        move
-          ? "Arquivo movido para a pasta escolhida."
-          : "Arquivo copiado para a pasta escolhida.",
-      );
+      setTransferTarget(null);
+      try { await load(path); }
+      catch { result += " Não foi possível atualizar a lista. Toque em Atualizar."; }
+      setMessage(result);
     } catch (error) {
-      if (destination && !completed) {
-        try {
-          await destination.delete();
-        } catch {
-          /* Keep original error. */
-        }
+      if (destination && created && !completed) {
+        try { await destination.delete(); } catch { /* Preserve original error. */ }
       }
-      setMessage(errorText(error));
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+      setTransferError(errorText(error));
+    } finally { lock.current = false; setTransferBusy(false); }
   }
+
   async function extractZip(
     item: Item,
     destination: string | null,
@@ -1529,6 +1557,61 @@ export default function FilesScreen({
                 <Text style={styles.buttonText}>Cancelar</Text>
               </Pressable>
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={transferTarget !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { if (!transferBusy) setTransferTarget(null); }}
+      >
+        <View style={styles.overlay}>
+          <View style={[styles.alert, { maxHeight: "85%" }]}>
+            <Text style={styles.alertTitle}>{transferTarget?.move ? "Mover arquivo" : "Copiar arquivo"}</Text>
+            <Text style={styles.emptyText} numberOfLines={2}>{transferTarget?.item.name}</Text>
+            <Text style={[styles.emptyText, { marginTop: 10 }]} numberOfLines={3}>
+              {transferPath.length ? transferPath.map((folder) => folder.name).join(" / ") : "Escolher armazenamento"}
+            </Text>
+            {transferPath.length > 0 && (
+              <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => void browseTransfer(transferPath.slice(0, -1))}>
+                <Ionicons name="arrow-back" size={22} color="#0369A1" />
+                <Text style={styles.buttonText}>Voltar</Text>
+              </Pressable>
+            )}
+            {transferBusy ? <ActivityIndicator color="#0369A1" style={{ margin: 18 }} /> : (
+              <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+                {transferFolders.map((folder) => (
+                  <Pressable key={folder.uri} style={styles.menuOption} onPress={() => void browseTransfer([...transferPath, folder])}>
+                    <Ionicons name="folder-outline" size={22} color="#0369A1" />
+                    <Text style={[styles.buttonText, { flex: 1 }]}>{folder.name}</Text>
+                  </Pressable>
+                ))}
+                {!transferFolders.length && <Text style={styles.emptyText}>Nenhuma pasta disponível.</Text>}
+              </ScrollView>
+            )}
+            {!!transferError && <Text style={[styles.emptyText, { color: "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
+            {transferPath.length > 0 && (transferCreating ? (
+              <>
+                <TextInput style={styles.input} value={transferName} onChangeText={setTransferName} placeholder="Nome da pasta" placeholderTextColor="#334155" editable={!transferBusy} autoCorrect={false} />
+                <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => void createTransferFolder()}><Text style={styles.buttonText}>Criar pasta</Text></Pressable>
+                <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => setTransferCreating(false)}><Text style={styles.buttonText}>Cancelar nova pasta</Text></Pressable>
+              </>
+            ) : (
+              <>
+                <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => { setTransferName(""); setTransferError(""); setTransferCreating(true); }}>
+                  <Ionicons name="add-circle-outline" size={22} color="#0369A1" />
+                  <Text style={styles.buttonText}>Criar nova pasta</Text>
+                </Pressable>
+                <Pressable style={[styles.button, transferBusy && { opacity: 0.5 }]} disabled={transferBusy} onPress={() => void confirmTransfer()}>
+                  <Text style={styles.buttonText}>{transferTarget?.move ? "Mover aqui" : "Copiar aqui"}</Text>
+                </Pressable>
+              </>
+            ))}
+            <Pressable style={[styles.menuOption, { justifyContent: "center" }]} disabled={transferBusy} onPress={() => setTransferTarget(null)}>
+              <Text style={styles.buttonText}>Cancelar</Text>
+            </Pressable>
           </View>
         </View>
       </Modal>
