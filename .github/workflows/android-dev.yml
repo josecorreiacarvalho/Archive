@@ -66,6 +66,25 @@ jobs:
           console.log(config.expo.android.package);
           NODE
 
+      - name: Conferir configuração Expo
+        run: |
+          npx expo config --type public --json > /tmp/archive-config.json
+
+          node <<'NODE'
+          const config = require('/tmp/archive-config.json');
+
+          if (
+            config.name !== 'Archive Dev' ||
+            config.android?.package !==
+              'com.jcorreiacarvalho.archive.dev'
+          ) {
+            console.error(config);
+            throw new Error('Configuração DEV incorreta.');
+          }
+
+          console.log('Configuração DEV confirmada.');
+          NODE
+
       - name: Gerar projeto Android
         run: npx expo prebuild --platform android --clean --non-interactive
 
@@ -75,6 +94,28 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --max-workers=2
 
+      - name: Verificar identidade do APK DEV
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+
+          INFO=$("$AAPT" dump badging "$APK")
+
+          echo "$INFO"
+
+          if ! grep -Fq "package: name='com.jcorreiacarvalho.archive.dev'" <<< "$INFO"; then
+            echo "ERRO: pacote incorreto."
+            exit 1
+          fi
+
+          if ! grep -Fxq "application-label:'Archive Dev'" <<< "$INFO"; then
+            echo "ERRO: nome incorreto."
+            exit 1
+          fi
+
+          echo "Identidade Archive Dev confirmada."
+
       - name: Preparar APK
         run: |
           mkdir -p apk
@@ -83,6 +124,6 @@ jobs:
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Archive-Dev
+          name: Archive-Dev-${{ github.run_number }}
           path: apk/Archive-Dev.apk
           retention-days: 15
