@@ -8,6 +8,8 @@ import {
   AppState,
   FlatList,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -695,8 +697,17 @@ export default function FilesScreen({
       await ArchiveStorage.createDirectory(transferPath[transferPath.length - 1].uri, name);
       cache.current.clear();
       storageRevision++;
+      Keyboard.dismiss();
       setTransferCreating(false);
-      await readTransferFolders(transferPath);
+      setTransferName("");
+      const parent = transferPath[transferPath.length - 1];
+      const children = await ArchiveStorage.listDirectory(parent.uri);
+      const createdFolder = children.find((entry) => entry.folder && entry.name === name);
+      if (!createdFolder) {
+        await readTransferFolders(transferPath);
+        throw new Error("Pasta criada. Selecione a nova pasta na lista.");
+      }
+      await readTransferFolders([...transferPath, createdFolder]);
     } catch (error) { setTransferError(errorText(error)); }
     finally { lock.current = false; setTransferBusy(false); }
   }
@@ -1565,23 +1576,32 @@ export default function FilesScreen({
         visible={transferTarget !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => { if (!transferBusy) setTransferTarget(null); }}
+        onRequestClose={() => { if (!transferBusy) { Keyboard.dismiss(); if (transferCreating) setTransferCreating(false); else setTransferTarget(null); } }}
       >
-        <View style={styles.overlay}>
-          <View style={[styles.alert, { maxHeight: "85%" }]}>
+        <KeyboardAvoidingView behavior="height" style={styles.overlay}>
+          <View style={[styles.alert, { maxHeight: "95%", flexShrink: 1 }]}>
+            {transferCreating && <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }}>
+              <Text style={styles.alertTitle}>Criar nova pasta</Text>
+              <Text style={styles.emptyText} numberOfLines={2}>{transferPath.map((folder) => folder.name).join(" / ")}</Text>
+              <TextInput style={[styles.input, { marginTop: 12 }]} value={transferName} onChangeText={(value) => { setTransferName(value); setTransferError(""); }} placeholder="Nome da pasta" placeholderTextColor="#334155" editable={!transferBusy} autoCorrect={false} autoFocus returnKeyType="done" onSubmitEditing={() => void createTransferFolder()} maxLength={120} />
+              {!!transferError && <Text style={[styles.emptyText, { color: "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
+              <Pressable style={[styles.button, { marginTop: 12 }]} disabled={transferBusy} onPress={() => void createTransferFolder()}><Text style={styles.buttonText}>{transferBusy ? "Criando..." : "Criar pasta"}</Text></Pressable>
+              <Pressable style={[styles.menuOption, { justifyContent: "center" }]} disabled={transferBusy} onPress={() => { Keyboard.dismiss(); setTransferCreating(false); setTransferError(""); }}><Text style={styles.buttonText}>Cancelar nova pasta</Text></Pressable>
+            </ScrollView>}
+            {!transferCreating && <>
             <Text style={styles.alertTitle}>{transferTarget?.move ? "Mover arquivo" : "Copiar arquivo"}</Text>
             <Text style={styles.emptyText} numberOfLines={2}>{transferTarget?.item.name}</Text>
             <Text style={[styles.emptyText, { marginTop: 10 }]} numberOfLines={3}>
               {transferPath.length ? transferPath.map((folder) => folder.name).join(" / ") : "Escolher armazenamento"}
             </Text>
-            {transferPath.length > 0 && (
+            {!transferCreating && transferPath.length > 0 && (
               <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => void browseTransfer(transferPath.slice(0, -1))}>
                 <Ionicons name="arrow-back" size={22} color="#0369A1" />
                 <Text style={styles.buttonText}>Voltar</Text>
               </Pressable>
             )}
-            {transferBusy ? <ActivityIndicator color="#0369A1" style={{ margin: 18 }} /> : (
-              <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+            {!transferCreating && (transferBusy ? <ActivityIndicator color="#0369A1" style={{ margin: 18 }} /> : (
+              <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled">
                 {transferFolders.map((folder) => (
                   <Pressable key={folder.uri} style={styles.menuOption} onPress={() => void browseTransfer([...transferPath, folder])}>
                     <Ionicons name="folder-outline" size={22} color="#0369A1" />
@@ -1590,15 +1610,9 @@ export default function FilesScreen({
                 ))}
                 {!transferFolders.length && <Text style={styles.emptyText}>Nenhuma pasta disponível.</Text>}
               </ScrollView>
-            )}
+            ))}
             {!!transferError && <Text style={[styles.emptyText, { color: "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
-            {transferPath.length > 0 && (transferCreating ? (
-              <>
-                <TextInput style={styles.input} value={transferName} onChangeText={setTransferName} placeholder="Nome da pasta" placeholderTextColor="#334155" editable={!transferBusy} autoCorrect={false} />
-                <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => void createTransferFolder()}><Text style={styles.buttonText}>Criar pasta</Text></Pressable>
-                <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => setTransferCreating(false)}><Text style={styles.buttonText}>Cancelar nova pasta</Text></Pressable>
-              </>
-            ) : (
+            {transferPath.length > 0 && (
               <>
                 <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => { setTransferName(""); setTransferError(""); setTransferCreating(true); }}>
                   <Ionicons name="add-circle-outline" size={22} color="#0369A1" />
@@ -1608,12 +1622,13 @@ export default function FilesScreen({
                   <Text style={styles.buttonText}>{transferTarget?.move ? "Mover aqui" : "Copiar aqui"}</Text>
                 </Pressable>
               </>
-            ))}
+            )}
             <Pressable style={[styles.menuOption, { justifyContent: "center" }]} disabled={transferBusy} onPress={() => setTransferTarget(null)}>
               <Text style={styles.buttonText}>Cancelar</Text>
             </Pressable>
+            </>}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal
