@@ -47,61 +47,38 @@ jobs:
         run: |
           node <<'NODE'
           const fs = require('fs');
+
           const config = JSON.parse(
             fs.readFileSync('app.json', 'utf8')
           );
 
           config.expo.name = 'Archive Dev';
           config.expo.scheme = 'archive-dev';
+          config.expo.android.package =
+            'com.jcorreiacarvalho.archive.dev';
 
           fs.writeFileSync(
             'app.json',
             JSON.stringify(config, null, 2)
           );
+
+          console.log(config.expo.name);
+          console.log(config.expo.android.package);
           NODE
 
       - name: Gerar projeto Android
         run: npx expo prebuild --platform android --clean --non-interactive
 
-      - name: Configurar identificador Dev
-        run: |
-          python3 <<'PY'
-          from pathlib import Path
-
-          arquivo = Path("android/app/build.gradle")
-          codigo = arquivo.read_text()
-
-          original = "buildTypes {"
-          novo = 'buildTypes {'
-
-          if original not in codigo:
-              raise RuntimeError("buildTypes não encontrado")
-
-          import re
-
-          codigo, quantidade = re.subn(
-              r"(buildTypes\s*\{\s*debug\s*\{)",
-              r'\1\n            applicationIdSuffix ".dev"',
-              codigo,
-              count=1
-          )
-
-          if quantidade != 1:
-              raise RuntimeError("Configuração Debug não encontrada")
-
-          arquivo.write_text(codigo)
-          PY
-
-      - name: Gerar APK Debug
+      - name: Gerar APK Dev Release
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --max-workers=2
+          ./gradlew assembleRelease --no-daemon --max-workers=2
 
       - name: Preparar APK
         run: |
           mkdir -p apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk apk/Archive-Dev.apk
+          cp android/app/build/outputs/apk/release/app-release.apk apk/Archive-Dev.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4

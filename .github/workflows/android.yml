@@ -1,8 +1,6 @@
 name: Gerar APK Archive
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
