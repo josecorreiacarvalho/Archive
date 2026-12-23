@@ -23,6 +23,7 @@ import ArchiveStorage, {
 } from "../../modules/archive-storage";
 
 import { useArchiveTheme } from "../../lib/theme";
+import { storageState } from "../../lib/storageRevision";
 
 type Item = {
   uri: string;
@@ -58,11 +59,7 @@ async function createShareDirectory() {
   await directory.create();
   return directory;
 }
-let storageRevision = 0;
 
-export function invalidateStorage() {
-  storageRevision++;
-}
 export default function FilesScreen({
   screenTitle = "Arquivos",
   screenSubtitle = "Explore suas pastas",
@@ -73,6 +70,7 @@ export default function FilesScreen({
   const router = useRouter();
   const { colors, isDark } = useArchiveTheme();
   const styles = createStyles(colors, isDark);
+  const alertStyles = screenTitle === "Downloads" ? downloadsAlerts : arquivosAlerts;
   const pickerRequest = ArchiveStorage?.getPickerRequest?.() ?? null;
 
   const pickerMode = pickerRequest !== null;
@@ -96,7 +94,7 @@ export default function FilesScreen({
     try {
       await ArchiveStorage.finishPicker(pickerSelected.map((item) => item.uri));
     } catch (error) {
-      setMessage(errorText(error));
+      showMessage("pickerConfirm", errorText(error));
     }
   }
 
@@ -104,7 +102,7 @@ export default function FilesScreen({
     try {
       await ArchiveStorage?.cancelPicker();
     } catch (error) {
-      setMessage(errorText(error));
+      showMessage("pickerCancel", errorText(error));
     }
   }
   const requestedCategory = Array.isArray(params.category)
@@ -159,6 +157,11 @@ export default function FilesScreen({
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [messageKind, setMessageKind] = useState<AlertKind>("refreshError");
+  const showMessage = useCallback((kind: AlertKind, text: string) => {
+    setMessageKind(kind);
+    setMessage(text);
+  }, []);
   const lock = useRef(false);
   const pathRef = useRef<Directory[]>([]);
   const viewKey = useRef("");
@@ -166,13 +169,23 @@ export default function FilesScreen({
   const [hasMore, setHasMore] = useState(false);
   const pageOffset = useRef(0);
   const permissionPending = useRef(false);
-  const knownRevision = useRef(storageRevision);
+  const knownRevision = useRef(storageState.revision);
   const cache = useRef(
     new Map<
       string,
       { items: Item[]; paths: Directory[]; more: boolean; offset: number }
     >(),
   );
+  const selectedAlertKind: AlertKind = confirmDelete
+    ? selected?.folder ? "deleteFolder" : "deleteFile"
+    : renaming ? "rename"
+    : selected?.folder ? "folder"
+    : selected?.name.toLowerCase().endsWith(".zip") ? "zip"
+    : selected?.name.toLowerCase().endsWith(".apk") ? "apk" : "file";
+  const transferAlertKind: AlertKind = transferCreating
+    ? transferTarget?.move ? "moveCreateFolder" : "copyCreateFolder"
+    : transferTarget?.move ? "move" : "copy";
+
   const currentKey = `${screenTitle}:${activeCategory ?? "all"}`;
   const categoryCacheKey = useCallback(
     (nextPath: Directory[]) =>
@@ -242,9 +255,9 @@ export default function FilesScreen({
       }
       lock.current = true;
       setAllowed(true);
-      if (knownRevision.current !== storageRevision) {
+      if (knownRevision.current !== storageState.revision) {
         cache.current.clear();
-        knownRevision.current = storageRevision;
+        knownRevision.current = storageState.revision;
       }
       try {
         const info = await ArchiveStorage.getStorageInfo();
@@ -268,7 +281,7 @@ export default function FilesScreen({
             setActiveVolume(null);
             pathRef.current = [];
             cache.current.clear();
-            setMessage(
+            showMessage("storageDisconnected",
               "O armazenamento foi desconectado. Voltando ao armazenamento interno.",
             );
           }
@@ -294,13 +307,13 @@ export default function FilesScreen({
         setBusy(true);
         await load(target);
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : String(error));
+        showMessage("refreshError", error instanceof Error ? error.message : String(error));
       } finally {
         lock.current = false;
         setBusy(false);
       }
     },
-    [screenTitle, currentKey, categoryCacheKey, load],
+    [screenTitle, currentKey, categoryCacheKey, load, showMessage],
   );
 
   useFocusEffect(
@@ -323,7 +336,7 @@ export default function FilesScreen({
 
   function authorize() {
     if (!ArchiveStorage) {
-      setMessage(
+      showMessage("nativeUnavailable",
         "Abra o APK de desenvolvimento do Archive, sem usar o Expo Go.",
       );
       return;
@@ -333,7 +346,7 @@ export default function FilesScreen({
       ArchiveStorage.requestAccess();
     } catch (error) {
       permissionPending.current = false;
-      setMessage(error instanceof Error ? error.message : String(error));
+      showMessage("permissionError", error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -347,7 +360,7 @@ export default function FilesScreen({
   async function showVolumes() {
     if (!ArchiveStorage || lock.current || volumeBusy) return;
     if (typeof ArchiveStorage.getVolumes !== "function") {
-      setMessage(
+      showMessage("volumeUnavailable",
         "Para mostrar pendrive e cartão de memória, instale o APK com a atualização de armazenamentos.",
       );
       return;
@@ -357,7 +370,7 @@ export default function FilesScreen({
       setVolumes(await ArchiveStorage.getVolumes());
       setVolumeMenu(true);
     } catch (error) {
-      setMessage(errorText(error));
+      showMessage("volumeListError", errorText(error));
     } finally {
       setVolumeBusy(false);
     }
@@ -374,7 +387,7 @@ export default function FilesScreen({
       activeVolumeRef.current = volume;
       setActiveVolume(volume);
     } catch (error) {
-      setMessage(errorText(error));
+      showMessage("volumeChooseError", errorText(error));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -405,7 +418,7 @@ export default function FilesScreen({
         offset: page.nextOffset,
       });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      showMessage("loadMoreError", error instanceof Error ? error.message : String(error));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -426,7 +439,7 @@ export default function FilesScreen({
         pageOffset.current = saved.offset;
       } else await load(nextPath);
     } catch {
-      setMessage("Não foi possível ler esta pasta.");
+      showMessage("navigateError", "Não foi possível ler esta pasta.");
     } finally {
       lock.current = false;
       setBusy(false);
@@ -455,12 +468,12 @@ export default function FilesScreen({
       }
       const result = await ArchiveStorage.openFile(item.uri);
       if (result === "install_permission_required") {
-        setMessage(
+        showMessage("installPermission",
           "Ative ‘Permitir desta fonte’ para o Archive nas configurações que foram abertas. Depois volte e toque novamente no APK para instalar.",
         );
       }
     } catch (error) {
-      setMessage(
+      showMessage("openError",
         "Não foi possível abrir o arquivo.\n\n" +
           (error instanceof Error ? error.message : String(error)),
       );
@@ -494,7 +507,7 @@ export default function FilesScreen({
       await ArchiveStorage.createDirectory(path[path.length - 1].uri, name);
       created = true;
       cache.current.clear();
-      storageRevision++;
+      storageState.revision++;
       Keyboard.dismiss();
       setCreatingFolder(false);
       setFolderName("");
@@ -502,7 +515,7 @@ export default function FilesScreen({
       await load(path);
     } catch (error) {
       if (created)
-        setMessage(
+        showMessage("folderRefreshError",
           "Pasta criada, mas não foi possível atualizar a lista. Toque em Atualizar.",
         );
       else setFolderError(errorText(error));
@@ -528,17 +541,17 @@ export default function FilesScreen({
       }
       await ArchiveStorage.moveToTrash(item.uri);
     } catch (error) {
-      setMessage(
+      showMessage("deleteError",
         "Não foi possível mover o item para a lixeira.\n\n" + errorText(error),
       );
     } finally {
       cache.current.clear();
-      storageRevision++;
+      storageState.revision++;
 
       try {
         await load(path);
       } catch {
-        setMessage("Não foi possível atualizar a lista. Toque em Atualizar.");
+        showMessage("deleteRefreshError", "Não foi possível atualizar a lista. Toque em Atualizar.");
       } finally {
         lock.current = false;
         setBusy(false);
@@ -567,7 +580,7 @@ export default function FilesScreen({
       }
     }
     cache.current.clear();
-    storageRevision++;
+    storageState.revision++;
     let refreshFailed = false;
     try {
       await load(path);
@@ -578,7 +591,7 @@ export default function FilesScreen({
       setBusy(false);
     }
     if (failures.length || refreshFailed) {
-      setMessage(
+      showMessage("markedError",
         [
           failures.length
             ? `Não foi possível mover ${failures.length} item(ns) para a lixeira: ${failures.join(", ")}.`
@@ -634,7 +647,7 @@ export default function FilesScreen({
       /[\\/<>:"|?*\u0000-\u001f]/.test(name)
     ) {
       closeMenu();
-      setMessage("Nome inválido. Não use barras ou caracteres especiais.");
+      showMessage("invalidName", "Nome inválido. Não use barras ou caracteres especiais.");
       return;
     }
     const item = selected;
@@ -657,10 +670,10 @@ export default function FilesScreen({
       }
       await new File(item.uri).rename(name);
       cache.current.clear();
-      storageRevision++;
+      storageState.revision++;
       await load(path);
     } catch (error) {
-      setMessage(errorText(error));
+      showMessage("renameError", errorText(error));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -731,7 +744,7 @@ export default function FilesScreen({
         name,
       );
       cache.current.clear();
-      storageRevision++;
+      storageState.revision++;
       Keyboard.dismiss();
       setTransferCreating(false);
       setTransferName("");
@@ -778,14 +791,14 @@ export default function FilesScreen({
           : "A cópia foi salva, mas não foi possível apagar o original. Os dois arquivos foram mantidos."
         : "Arquivo copiado para a pasta escolhida.";
       cache.current.clear();
-      storageRevision++;
+      storageState.revision++;
       setTransferTarget(null);
       try {
         await load(path);
       } catch {
         result += " Não foi possível atualizar a lista. Toque em Atualizar.";
       }
-      setMessage(result);
+      showMessage("transferResult", result);
     } catch (error) {
       setTransferError(errorText(error));
     } finally {
@@ -807,11 +820,11 @@ export default function FilesScreen({
     try {
       await ArchiveStorage.extractZip(item.uri, destination, newFolder);
       cache.current.clear();
-      storageRevision++;
+      storageState.revision++;
       await load(path);
-      setMessage("Arquivos extraídos com sucesso.");
+      showMessage("extractSuccess", "Arquivos extraídos com sucesso.");
     } catch (error) {
-      setMessage(errorText(error));
+      showMessage("extractError", errorText(error));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -840,7 +853,7 @@ export default function FilesScreen({
     } catch (error) {
       setZipTarget(null);
       closeMenu();
-      setMessage(errorText(error));
+      showMessage("zipBrowseError", errorText(error));
     } finally {
       lock.current = false;
     }
@@ -867,7 +880,7 @@ export default function FilesScreen({
         dialogTitle: "Compartilhar arquivo",
       });
     } catch (error) {
-      setMessage(errorText(error));
+      showMessage("shareError", errorText(error));
     } finally {
       // Leave the temporary copy available for the receiving app.
       // Android can reclaim the cache later; the original is never changed.
@@ -1257,7 +1270,7 @@ export default function FilesScreen({
         onRequestClose={() => setConfirmMarked(false)}
       >
         <View style={styles.overlay}>
-          <View style={[styles.alert, styles.markedAlert]}>
+          <View style={[styles.alert, alertStyles["marked"].card]}>
             <Text style={styles.alertTitle}>
               Excluir {marked.length} item(ns)?
             </Text>
@@ -1267,7 +1280,7 @@ export default function FilesScreen({
             </Text>
             <Pressable
               style={[
-                styles.button,
+                styles.button, alertStyles["marked"].button,
                 {
                   backgroundColor: isDark ? "#7F1D1D" : "#FECACA",
                   marginTop: 20,
@@ -1278,7 +1291,7 @@ export default function FilesScreen({
               <Text style={styles.buttonText}>Mover para a lixeira</Text>
             </Pressable>
             <Pressable
-              style={[styles.menuOption, { justifyContent: "center" }]}
+              style={[styles.menuOption, alertStyles["marked"].option, { justifyContent: "center" }]}
               onPress={() => setConfirmMarked(false)}
             >
               <Text style={styles.buttonText}>Cancelar</Text>
@@ -1294,14 +1307,14 @@ export default function FilesScreen({
       >
         <Pressable style={styles.overlay} onPress={() => setVolumeMenu(false)}>
           <Pressable
-            style={styles.alert}
+            style={[styles.alert, alertStyles["volume"].card]}
             onPress={(event) => event.stopPropagation()}
           >
             <Text style={styles.alertTitle}>Armazenamentos</Text>
             {volumes.map((volume) => (
               <Pressable
                 key={volume.uri}
-                style={styles.menuOption}
+                style={[styles.menuOption, alertStyles["volume"].option]}
                 onPress={() => chooseVolume(volume)}
               >
                 <Ionicons
@@ -1324,7 +1337,7 @@ export default function FilesScreen({
               Android. Conectou agora? Feche e abra esta lista novamente.
             </Text>
             <Pressable
-              style={styles.menuOption}
+              style={[styles.menuOption, alertStyles["volume"].option]}
               onPress={() => setVolumeMenu(false)}
             >
               <Text style={styles.buttonText}>Fechar</Text>
@@ -1340,12 +1353,12 @@ export default function FilesScreen({
       >
         <Pressable style={styles.overlay} onPress={() => setFolderMenu(false)}>
           <Pressable
-            style={styles.alert}
+            style={[styles.alert, alertStyles["folderMenu"].card]}
             onPress={(event) => event.stopPropagation()}
           >
             <Text style={styles.alertTitle}>Opções da pasta</Text>
             <Pressable
-              style={styles.menuOption}
+              style={[styles.menuOption, alertStyles["folderMenu"].option]}
               onPress={() => {
                 setFolderMenu(false);
                 setFolderName("");
@@ -1361,7 +1374,7 @@ export default function FilesScreen({
               <Text style={styles.buttonText}>Criar pasta</Text>
             </Pressable>
             <Pressable
-              style={styles.menuOption}
+              style={[styles.menuOption, alertStyles["folderMenu"].option]}
               onPress={() => setFolderMenu(false)}
             >
               <Text style={styles.buttonText}>Cancelar</Text>
@@ -1378,7 +1391,7 @@ export default function FilesScreen({
         }}
       >
         <KeyboardAvoidingView behavior="height" style={styles.overlay}>
-          <View style={[styles.alert, { maxHeight: "95%", flexShrink: 1 }]}>
+          <View style={[styles.alert, alertStyles["createFolder"].card, { maxHeight: "95%", flexShrink: 1 }]}>
             <ScrollView
               keyboardShouldPersistTaps="handled"
               style={{ flexGrow: 0, flexShrink: 1 }}
@@ -1413,7 +1426,7 @@ export default function FilesScreen({
                 </Text>
               )}
               <Pressable
-                style={[styles.button, { marginTop: 16 }]}
+                style={[styles.button, alertStyles["createFolder"].button, { marginTop: 16 }]}
                 onPress={createFolder}
                 disabled={folderBusy}
               >
@@ -1422,7 +1435,7 @@ export default function FilesScreen({
                 </Text>
               </Pressable>
               <Pressable
-                style={[styles.menuOption, { justifyContent: "center" }]}
+                style={[styles.menuOption, alertStyles["createFolder"].option, { justifyContent: "center" }]}
                 onPress={() => {
                   Keyboard.dismiss();
                   setCreatingFolder(false);
@@ -1446,13 +1459,7 @@ export default function FilesScreen({
             style={[
               styles.alert,
               { maxHeight: "90%", flexShrink: 1 },
-              confirmDelete
-                ? styles.deleteAlert
-                : renaming
-                  ? styles.renameAlert
-                  : selected?.folder
-                    ? styles.folderAlert
-                    : styles.optionsAlert,
+              alertStyles[selectedAlertKind].card,
             ]}
           >
             <ScrollView keyboardShouldPersistTaps="handled">
@@ -1482,7 +1489,7 @@ export default function FilesScreen({
 
                   <Pressable
                     style={[
-                      styles.button,
+                      styles.button, alertStyles[selectedAlertKind].button,
                       {
                         backgroundColor: isDark ? "#7F1D1D" : "#FECACA",
                         marginTop: 20,
@@ -1514,7 +1521,7 @@ export default function FilesScreen({
                   </Text>
 
                   <Pressable
-                    style={[styles.button, { marginTop: 16 }]}
+                    style={[styles.button, alertStyles[selectedAlertKind].button, { marginTop: 16 }]}
                     onPress={renameSelected}
                   >
                     <Text style={styles.buttonText}>Salvar nome</Text>
@@ -1528,7 +1535,7 @@ export default function FilesScreen({
                     selected.name.toLowerCase().endsWith(".zip")
                   ) && (
                     <Pressable
-                      style={[styles.menuOption, { marginTop: 12 }]}
+                      style={[styles.menuOption, alertStyles[selectedAlertKind].option, { marginTop: 12 }]}
                       onPress={() => {
                         const item = selected;
                         closeMenu();
@@ -1554,7 +1561,7 @@ export default function FilesScreen({
                     selected.name.toLowerCase().endsWith(".zip") && (
                       <>
                         <Pressable
-                          style={styles.menuOption}
+                          style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
                           onPress={() => void extractZip(selected, null, false)}
                         >
                           <Ionicons
@@ -1565,7 +1572,7 @@ export default function FilesScreen({
                           <Text style={styles.buttonText}>Extrair aqui</Text>
                         </Pressable>
                         <Pressable
-                          style={styles.menuOption}
+                          style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
                           onPress={() => void extractZip(selected, null, true)}
                         >
                           <Ionicons
@@ -1578,7 +1585,7 @@ export default function FilesScreen({
                           </Text>
                         </Pressable>
                         <Pressable
-                          style={styles.menuOption}
+                          style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
                           onPress={() => void browseZip(selected, [])}
                         >
                           <Ionicons
@@ -1595,7 +1602,7 @@ export default function FilesScreen({
                   {!selected?.folder && (
                     <>
                       <Pressable
-                        style={styles.menuOption}
+                        style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
                         onPress={() => transferSelected(false)}
                       >
                         <Ionicons
@@ -1610,7 +1617,7 @@ export default function FilesScreen({
                       </Pressable>
 
                       <Pressable
-                        style={styles.menuOption}
+                        style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
                         onPress={() => transferSelected(true)}
                       >
                         <Ionicons
@@ -1625,7 +1632,7 @@ export default function FilesScreen({
                       </Pressable>
 
                       <Pressable
-                        style={styles.menuOption}
+                        style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
                         onPress={() => {
                           setNewName(selected?.name ?? "");
                           setRenaming(true);
@@ -1641,7 +1648,7 @@ export default function FilesScreen({
                       </Pressable>
 
                       <Pressable
-                        style={styles.menuOption}
+                        style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
                         onPress={shareSelected}
                       >
                         <Ionicons
@@ -1655,7 +1662,7 @@ export default function FilesScreen({
                     </>
                   )}
                   <Pressable
-                    style={styles.menuOption}
+                    style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
                     onPress={() => setConfirmDelete(true)}
                   >
                     <Ionicons
@@ -1670,7 +1677,7 @@ export default function FilesScreen({
               )}
 
               <Pressable
-                style={[styles.menuOption, { justifyContent: "center" }]}
+                style={[styles.menuOption, alertStyles[selectedAlertKind].option, { justifyContent: "center" }]}
                 onPress={closeMenu}
               >
                 <Text style={styles.buttonText}>Cancelar</Text>
@@ -1693,7 +1700,7 @@ export default function FilesScreen({
         }}
       >
         <KeyboardAvoidingView behavior="height" style={styles.overlay}>
-          <View style={[styles.alert, { maxHeight: "95%", flexShrink: 1 }]}>
+          <View style={[styles.alert, alertStyles[transferAlertKind].card, { maxHeight: "95%", flexShrink: 1 }]}>
             {transferCreating && (
               <ScrollView
                 keyboardShouldPersistTaps="handled"
@@ -1731,7 +1738,7 @@ export default function FilesScreen({
                   </Text>
                 )}
                 <Pressable
-                  style={[styles.button, { marginTop: 12 }]}
+                  style={[styles.button, alertStyles[transferAlertKind].button, { marginTop: 12 }]}
                   disabled={transferBusy}
                   onPress={() => void createTransferFolder()}
                 >
@@ -1740,7 +1747,7 @@ export default function FilesScreen({
                   </Text>
                 </Pressable>
                 <Pressable
-                  style={[styles.menuOption, { justifyContent: "center" }]}
+                  style={[styles.menuOption, alertStyles[transferAlertKind].option, { justifyContent: "center" }]}
                   disabled={transferBusy}
                   onPress={() => {
                     Keyboard.dismiss();
@@ -1770,7 +1777,7 @@ export default function FilesScreen({
                 </Text>
                 {!transferCreating && transferPath.length > 0 && (
                   <Pressable
-                    style={styles.menuOption}
+                    style={[styles.menuOption, alertStyles[transferAlertKind].option]}
                     disabled={transferBusy}
                     onPress={() =>
                       void browseTransfer(transferPath.slice(0, -1))
@@ -1798,7 +1805,7 @@ export default function FilesScreen({
                       {transferFolders.map((folder) => (
                         <Pressable
                           key={folder.uri}
-                          style={styles.menuOption}
+                          style={[styles.menuOption, alertStyles[transferAlertKind].option]}
                           onPress={() =>
                             void browseTransfer([...transferPath, folder])
                           }
@@ -1833,7 +1840,7 @@ export default function FilesScreen({
                 {transferPath.length > 0 && (
                   <>
                     <Pressable
-                      style={styles.menuOption}
+                      style={[styles.menuOption, alertStyles[transferAlertKind].option]}
                       disabled={transferBusy}
                       onPress={() => {
                         setTransferName("");
@@ -1849,7 +1856,7 @@ export default function FilesScreen({
                       <Text style={styles.buttonText}>Criar nova pasta</Text>
                     </Pressable>
                     <Pressable
-                      style={[styles.button, transferBusy && { opacity: 0.5 }]}
+                      style={[styles.button, alertStyles[transferAlertKind].button, transferBusy && { opacity: 0.5 }]}
                       disabled={transferBusy}
                       onPress={() => void confirmTransfer()}
                     >
@@ -1860,7 +1867,7 @@ export default function FilesScreen({
                   </>
                 )}
                 <Pressable
-                  style={[styles.menuOption, { justifyContent: "center" }]}
+                  style={[styles.menuOption, alertStyles[transferAlertKind].option, { justifyContent: "center" }]}
                   disabled={transferBusy}
                   onPress={() => setTransferTarget(null)}
                 >
@@ -1879,11 +1886,11 @@ export default function FilesScreen({
         onRequestClose={() => setZipTarget(null)}
       >
         <View style={styles.overlay}>
-          <View style={[styles.alert, { maxHeight: "85%" }]}>
+          <View style={[styles.alert, alertStyles["zipDestination"].card, { maxHeight: "85%" }]}>
             <Text style={styles.alertTitle}>Escolher pasta de destino</Text>
             {zipPath.length > 0 && (
               <Pressable
-                style={styles.menuOption}
+                style={[styles.menuOption, alertStyles["zipDestination"].option]}
                 onPress={() =>
                   zipTarget && void browseZip(zipTarget, zipPath.slice(0, -1))
                 }
@@ -1896,7 +1903,7 @@ export default function FilesScreen({
               {zipFolders.map((folder) => (
                 <Pressable
                   key={folder.uri}
-                  style={styles.menuOption}
+                  style={[styles.menuOption, alertStyles["zipDestination"].option]}
                   onPress={() =>
                     zipTarget &&
                     void browseZip(zipTarget, [...zipPath, folder.uri])
@@ -1915,7 +1922,7 @@ export default function FilesScreen({
             </ScrollView>
             {zipPath.length > 0 && (
               <Pressable
-                style={styles.button}
+                style={[styles.button, alertStyles["zipDestination"].button]}
                 onPress={() =>
                   zipTarget &&
                   void extractZip(zipTarget, zipPath[zipPath.length - 1], false)
@@ -1925,7 +1932,7 @@ export default function FilesScreen({
               </Pressable>
             )}
             <Pressable
-              style={[styles.menuOption, { justifyContent: "center" }]}
+              style={[styles.menuOption, alertStyles["zipDestination"].option, { justifyContent: "center" }]}
               onPress={() => setZipTarget(null)}
             >
               <Text style={styles.buttonText}>Cancelar</Text>
@@ -1955,7 +1962,7 @@ export default function FilesScreen({
               resizeMethod="resize"
               onError={(event) => {
                 setPhotoUri(null);
-                setMessage(
+                showMessage("photoError",
                   "Não foi possível carregar a imagem.\n\n" +
                     event.nativeEvent.error,
                 );
@@ -1973,7 +1980,7 @@ export default function FilesScreen({
       >
         <Pressable style={styles.overlay} onPress={() => setMessage(null)}>
           <Pressable
-            style={styles.alert}
+            style={[styles.alert, alertStyles[messageKind].card]}
             onPress={(event) => event.stopPropagation()}
           >
             <Text style={styles.alertTitle}>Arquivos</Text>
@@ -1981,7 +1988,7 @@ export default function FilesScreen({
             <Text style={styles.emptyText}>{message}</Text>
 
             <Pressable
-              style={[styles.button, { marginTop: 20 }]}
+              style={[styles.button, alertStyles[messageKind].button, { marginTop: 20 }]}
               onPress={() => setMessage(null)}
             >
               <Text style={styles.buttonText}>OK</Text>
@@ -2222,26 +2229,1619 @@ const createStyles = (
       fontFamily: "Poppins_500Medium",
       fontSize: 14,
     },
-    deleteAlert: {
-      marginTop: 80,
-      padding: 16,
-    },
+  });
 
-    optionsAlert: {
-      marginTop: 217,
-      padding: 5,
-    },
+// ESTILOS INDIVIDUAIS DOS ALERTAS — ajuste cada bloco separadamente.
+type AlertKind =
+  | "marked"
+  | "volume"
+  | "folderMenu"
+  | "createFolder"
+  | "deleteFolder"
+  | "deleteFile"
+  | "rename"
+  | "folder"
+  | "file"
+  | "zip"
+  | "apk"
+  | "copy"
+  | "move"
+  | "copyCreateFolder"
+  | "moveCreateFolder"
+  | "zipDestination"
+  | "pickerConfirm"
+  | "pickerCancel"
+  | "storageDisconnected"
+  | "refreshError"
+  | "nativeUnavailable"
+  | "permissionError"
+  | "volumeUnavailable"
+  | "volumeListError"
+  | "volumeChooseError"
+  | "loadMoreError"
+  | "navigateError"
+  | "installPermission"
+  | "openError"
+  | "folderRefreshError"
+  | "deleteError"
+  | "deleteRefreshError"
+  | "markedError"
+  | "invalidName"
+  | "renameError"
+  | "transferResult"
+  | "extractSuccess"
+  | "extractError"
+  | "zipBrowseError"
+  | "shareError"
+  | "photoError";
+type AlertVisual = {
+  card: import("react-native").ViewStyle;
+  option: import("react-native").ViewStyle;
+  button: import("react-native").ViewStyle;
+};
 
-    renameAlert: {
-      marginTop: 0,
-      padding: 16,
-    },
-    folderAlert: {
-      marginTop: -5,
-      padding: 10,
-    },
-    markedAlert: {
+// ALERTAS — ARQUIVOS
+const arquivosAlerts: Record<AlertKind, AlertVisual> = {
+
+  // ARQUIVOS — Excluir itens selecionados
+  marked: {
+    card: {
       marginTop: -2,
       padding: 12,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
     },
-  });
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Selecionar armazenamento
+  volume: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Opções da pasta — Criar pasta
+  folderMenu: {
+    card: {
+      marginTop: 113,
+      padding: 8,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Criar pasta
+  createFolder: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Excluir pasta
+  deleteFolder: {
+    card: {
+      marginTop: 260,
+      padding: 25,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 11,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Excluir arquivo
+  deleteFile: {
+    card: {
+      marginTop: 140,
+      padding: 10,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Renomear
+  rename: {
+    card: {
+      marginTop: 0,
+      padding: 16,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Opções de uma pasta
+  folder: {
+    card: {
+      marginTop: 188,
+      padding: 10,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Opções de um arquivo
+  file: {
+    card: {
+      marginTop: 350,
+      padding: 5,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Opções de arquivo ZIP
+  zip: {
+    card: {
+      marginTop: 342,
+      padding: 5,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 4,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Opções de arquivo APK
+  apk: {
+    card: {
+      marginTop: 340,
+      padding: 5,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Copiar arquivo
+  copy: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Mover arquivo
+  move: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Criar pasta ao copiar
+  copyCreateFolder: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Criar pasta ao mover
+  moveCreateFolder: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Destino da extração ZIP
+  zipDestination: {
+    card: {
+      marginTop: 170,
+      padding: 41,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Confirmar seleção de arquivos — erro
+  pickerConfirm: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Cancelar seleção — erro
+  pickerCancel: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Armazenamento desconectado
+  storageDisconnected: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao atualizar
+  refreshError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Módulo nativo indisponível
+  nativeUnavailable: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro de permissão
+  permissionError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Volume indisponível
+  volumeUnavailable: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao listar volumes
+  volumeListError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao escolher volume
+  volumeChooseError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao carregar mais arquivos
+  loadMoreError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao abrir pasta
+  navigateError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Permissão de instalação
+  installPermission: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao abrir arquivo
+  openError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao atualizar pasta
+  folderRefreshError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao excluir
+  deleteError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao atualizar após exclusão
+  deleteRefreshError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao excluir itens selecionados
+  markedError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Nome inválido
+  invalidName: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao renomear
+  renameError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Resultado da transferência
+  transferResult: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Arquivos extraídos com sucesso
+  extractSuccess: {
+    card: {
+      marginTop: 182,
+      padding: 40,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao extrair arquivos
+  extractError: {
+    card: {
+      marginTop: 250,
+      padding: 26,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 18,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao navegar no ZIP
+  zipBrowseError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao compartilhar
+  shareError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // ARQUIVOS — Erro ao abrir foto
+  photoError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+};
+
+// ALERTAS — DOWNLOADS
+const downloadsAlerts: Record<AlertKind, AlertVisual> = {
+
+  // DOWNLOADS — Excluir itens selecionados
+  marked: {
+    card: {
+      marginTop: -2,
+      padding: 12,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Selecionar armazenamento
+  volume: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Opções da pasta — Criar pasta
+  folderMenu: {
+    card: {
+      marginTop: 82,
+      padding: 8,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Criar pasta
+  createFolder: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Excluir pasta
+  deleteFolder: {
+    card: {
+      marginTop: 140,
+      padding: 10,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 20,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Excluir arquivo
+  deleteFile: {
+    card: {
+      marginTop: 140,
+      padding: 10,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Renomear
+  rename: {
+    card: {
+      marginTop: 0,
+      padding: 16,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Opções de uma pasta
+  folder: {
+    card: {
+      marginTop: -5,
+      padding: 10,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Opções de um arquivo
+  file: {
+    card: {
+      marginTop: 217,
+      padding: 5,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Opções de arquivo ZIP
+  zip: {
+    card: {
+      marginTop: 217,
+      padding: 5,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Opções de arquivo APK
+  apk: {
+    card: {
+      marginTop: 217,
+      padding: 5,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Copiar arquivo
+  copy: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Mover arquivo
+  move: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Criar pasta ao copiar
+  copyCreateFolder: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Criar pasta ao mover
+  moveCreateFolder: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Destino da extração ZIP
+  zipDestination: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Confirmar seleção de arquivos — erro
+  pickerConfirm: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Cancelar seleção — erro
+  pickerCancel: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Armazenamento desconectado
+  storageDisconnected: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao atualizar
+  refreshError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Módulo nativo indisponível
+  nativeUnavailable: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro de permissão
+  permissionError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Volume indisponível
+  volumeUnavailable: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao listar volumes
+  volumeListError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao escolher volume
+  volumeChooseError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao carregar mais arquivos
+  loadMoreError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao abrir pasta
+  navigateError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Permissão de instalação
+  installPermission: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao abrir arquivo
+  openError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao atualizar pasta
+  folderRefreshError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao excluir
+  deleteError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao atualizar após exclusão
+  deleteRefreshError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao excluir itens selecionados
+  markedError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Nome inválido
+  invalidName: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao renomear
+  renameError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Resultado da transferência
+  transferResult: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Arquivos extraídos com sucesso
+  extractSuccess: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao extrair arquivos
+  extractError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao navegar no ZIP
+  zipBrowseError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao compartilhar
+  shareError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+
+  // DOWNLOADS — Erro ao abrir foto
+  photoError: {
+    card: {
+      marginTop: 0,
+      padding: 24,
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: 18,
+    },
+    option: {
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    button: {
+      paddingVertical: 13,
+      paddingHorizontal: 18,
+    },
+  },
+};

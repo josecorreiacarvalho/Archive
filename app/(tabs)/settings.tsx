@@ -15,7 +15,7 @@ import { useArchiveTheme } from "../../lib/theme";
 
 import ArchiveStorage, { type TrashInfo } from "../../modules/archive-storage";
 
-import { invalidateStorage } from "./archive";
+import { invalidateStorage } from "../../lib/storageRevision";
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
@@ -594,11 +594,12 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"], isDa
     fontSize: 16,
   },
 
-  signature: {
-    width: 125,
-    height: 48,
-    marginTop: 3,
-  },
+ signature: {
+  width: 125,
+  height: 48,
+  marginTop: 3,
+  tintColor: isDark ? "#FFFFFF" : "#102B46",
+},
 
   photo: {
     width: 85,
