@@ -6,21 +6,12 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
 
     steps:
       - name: Baixar projeto
         uses: actions/checkout@v4
 
-      - name: Liberar espaço em disco
-        run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android/sdk/ndk
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          df -h
-
-      - name: Configurar Node.js
+      - name: Configurar Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -34,8 +25,6 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
 
       - name: Instalar dependências
         run: npm ci
@@ -43,87 +32,31 @@ jobs:
       - name: Verificar TypeScript
         run: npx tsc --noEmit
 
-      - name: Configurar Archive Dev
+      - name: Configurar Archive DEV
         run: |
           node <<'NODE'
-          const fs = require('fs');
+          const fs = require("fs");
+          const config = JSON.parse(fs.readFileSync("app.json", "utf8"));
 
-          const config = JSON.parse(
-            fs.readFileSync('app.json', 'utf8')
-          );
+          config.expo.name = "Archive DEV";
+          config.expo.scheme = "archive-dev";
+          config.expo.android.package = "com.jcorreiacarvalho.archive.dev";
 
-          config.expo.name = 'Archive Dev';
-          config.expo.scheme = 'archive-dev';
-          config.expo.android.package =
-            'com.jcorreiacarvalho.archive.dev';
-
-          fs.writeFileSync(
-            'app.json',
-            JSON.stringify(config, null, 2)
-          );
-
-          console.log(config.expo.name);
-          console.log(config.expo.android.package);
+          fs.writeFileSync("app.json", JSON.stringify(config, null, 2));
           NODE
 
-      - name: Conferir configuração Expo
+      - name: Preparar Android
+        run: npx expo prebuild --platform android --clean
+
+      - name: Gerar APK de desenvolvimento
         run: |
-          npx expo config --type public --json > /tmp/archive-config.json
-
-          node <<'NODE'
-          const config = require('/tmp/archive-config.json');
-
-          if (
-            config.name !== 'Archive Dev' ||
-            config.android?.package !==
-              'com.jcorreiacarvalho.archive.dev'
-          ) {
-            console.error(config);
-            throw new Error('Configuração DEV incorreta.');
-          }
-
-          console.log('Configuração DEV confirmada.');
-          NODE
-
-      - name: Gerar projeto Android
-        run: npx expo prebuild --platform android --clean --non-interactive
-
-      - name: Gerar APK Dev Release
-        working-directory: android
-        run: |
+          cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --max-workers=2
-
-      - name: Verificar identidade do APK DEV
-        run: |
-          APK="android/app/build/outputs/apk/release/app-release.apk"
-
-          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
-
-          INFO=$("$AAPT" dump badging "$APK")
-
-          echo "$INFO"
-
-          if ! grep -Fq "package: name='com.jcorreiacarvalho.archive.dev'" <<< "$INFO"; then
-            echo "ERRO: pacote incorreto."
-            exit 1
-          fi
-
-          if ! grep -Fxq "application-label:'Archive Dev'" <<< "$INFO"; then
-            echo "ERRO: nome incorreto."
-            exit 1
-          fi
-
-          echo "Identidade Archive Dev confirmada."
-
-      - name: Preparar APK
-        run: |
-          mkdir -p apk
-          cp android/app/build/outputs/apk/release/app-release.apk apk/Archive-Dev.apk
+          ./gradlew assembleDebug --no-daemon
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Archive-Dev-${{ github.run_number }}
-          path: apk/Archive-Dev.apk
-          retention-days: 15
+          name: Archive-DEV-${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

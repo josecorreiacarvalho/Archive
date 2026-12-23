@@ -448,7 +448,7 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
 
   content: {
     paddingHorizontal: 20,
-    paddingTop: 39,
+    paddingTop: 5,
     paddingBottom: 5,
     gap: 12,
   },
@@ -614,7 +614,7 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
     backgroundColor: "transparent",
     justifyContent: "center",
     alignItems: "center",
-    padding: 24,
+    padding: 20,
   },
 
   modalCard: {
@@ -625,6 +625,7 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
     borderColor: colors.border,
     borderRadius: 24,
     padding: 20,
+    marginTop: 60,
     gap: 12,
     alignItems: "center",
   },
