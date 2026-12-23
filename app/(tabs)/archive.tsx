@@ -22,6 +22,8 @@ import ArchiveStorage, {
   type StorageVolume,
 } from "../../modules/archive-storage";
 
+import { useArchiveTheme } from "../../lib/theme";
+
 type Item = {
   uri: string;
   name: string;
@@ -69,6 +71,8 @@ export default function FilesScreen({
     category?: string | string[];
   }>();
   const router = useRouter();
+  const { colors, isDark } = useArchiveTheme();
+  const styles = createStyles(colors, isDark);
   const pickerRequest = ArchiveStorage?.getPickerRequest?.() ?? null;
 
   const pickerMode = pickerRequest !== null;
@@ -877,7 +881,7 @@ export default function FilesScreen({
             style={[styles.screenButton, styles.equalButton]}
             onPress={cancelPicker}
           >
-            <Ionicons name="close-outline" size={22} color="#67E8F9" />
+            <Ionicons name="close-outline" size={22} color={colors.accent} />
             <Text style={styles.screenButtonText}>Cancelar</Text>
           </Pressable>
 
@@ -896,7 +900,7 @@ export default function FilesScreen({
             <Ionicons
               name="checkmark-circle-outline"
               size={22}
-              color="#67E8F9"
+              color={colors.accent}
             />
 
             <Text style={styles.screenButtonText}>
@@ -913,7 +917,7 @@ export default function FilesScreen({
             onPress={() => setMarked([])}
             accessibilityLabel="Cancelar seleção"
           >
-            <Ionicons name="close-outline" size={24} color="#67E8F9" />
+            <Ionicons name="close-outline" size={24} color={colors.accent} />
           </Pressable>
           <Text style={[styles.screenButtonText, { flex: 1 }]}>
             {marked.length} selecionado(s)
@@ -924,7 +928,7 @@ export default function FilesScreen({
             disabled={busy}
             accessibilityLabel="Excluir selecionados"
           >
-            <Ionicons name="trash-outline" size={24} color="#F87171" />
+            <Ionicons name="trash-outline" size={24} color={isDark ? "#FCA5A5" : "#B91C1C"} />
           </Pressable>
         </View>
       ) : (
@@ -942,7 +946,7 @@ export default function FilesScreen({
               accessibilityRole="button"
               accessibilityLabel="Escolher armazenamento"
             >
-              <Ionicons name="server-outline" size={16} color="#67E8F9" />
+              <Ionicons name="server-outline" size={16} color={colors.accent} />
               <Text
                 style={[styles.screenButtonText, { flex: 1, fontSize: 11 }]}
                 numberOfLines={1}
@@ -953,7 +957,7 @@ export default function FilesScreen({
                   ? "Procurando armazenamentos..."
                   : (activeVolume?.name ?? "Armazenamento interno")}
               </Text>
-              <Ionicons name="chevron-down" size={16} color="#E0F2FE" />
+              <Ionicons name="chevron-down" size={16} color={colors.secondaryText} />
             </Pressable>
           )}
           {activeCategory && (
@@ -964,7 +968,7 @@ export default function FilesScreen({
               accessibilityRole="button"
               accessibilityLabel="Voltar ao Início"
             >
-              <Ionicons name="arrow-back" size={21} color="#67E8F9" />
+              <Ionicons name="arrow-back" size={21} color={colors.accent} />
               <Text style={styles.screenButtonText} numberOfLines={1}>
                 Voltar
               </Text>
@@ -983,7 +987,7 @@ export default function FilesScreen({
             <Ionicons
               name={allowed ? "refresh-outline" : "shield-checkmark-outline"}
               size={21}
-              color="#67E8F9"
+              color={colors.accent}
             />
             {(screenTitle !== "Arquivos" || activeCategory) && (
               <Text style={styles.screenButtonText}>
@@ -1000,7 +1004,7 @@ export default function FilesScreen({
               disabled={busy}
               accessibilityLabel="Opções da pasta"
             >
-              <Ionicons name="ellipsis-vertical" size={24} color="#67E8F9" />
+              <Ionicons name="ellipsis-vertical" size={24} color={colors.accent} />
             </Pressable>
           )}
           {path.length > 1 && !activeCategory && (
@@ -1012,7 +1016,7 @@ export default function FilesScreen({
               disabled={busy}
               accessibilityLabel="Voltar"
             >
-              <Ionicons name="arrow-back" size={24} color="#67E8F9" />
+              <Ionicons name="arrow-back" size={24} color={colors.accent} />
             </Pressable>
           )}
         </View>
@@ -1036,15 +1040,13 @@ export default function FilesScreen({
       {busy ? (
         <ActivityIndicator
           size="large"
-          color="#67E8F9"
+          color={colors.accent}
           style={{ marginTop: 30 }}
         />
       ) : (
         <FlatList
           data={filtered}
           extraData={marked}
-          numColumns={2}
-          columnWrapperStyle={styles.columns}
           style={styles.scroll}
           keyExtractor={(item) => item.uri}
           contentContainerStyle={styles.list}
@@ -1068,7 +1070,7 @@ export default function FilesScreen({
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons name="folder-open-outline" size={42} color="#67E8F9" />
+              <Ionicons name="folder-open-outline" size={42} color={colors.accent} />
 
               <Text style={styles.screenEmptyText}>
                 {path.length === 0
@@ -1085,12 +1087,12 @@ export default function FilesScreen({
                 styles.row,
                 !pickerMode &&
                   marked.some((entry) => entry.uri === item.uri) && {
-                    borderColor: "#4ADE80",
+                    borderColor: isDark ? "#4ADE80" : "#15803D",
                     backgroundColor: "rgba(22,163,74,0.25)",
                   },
                 pickerMode &&
                   pickerSelected.some((entry) => entry.uri === item.uri) && {
-                    borderColor: "#4ADE80",
+                    borderColor: isDark ? "#4ADE80" : "#15803D",
                     backgroundColor: "rgba(22, 163, 74, 0.25)",
                   },
               ]}
@@ -1128,13 +1130,15 @@ export default function FilesScreen({
                 disabled={busy}
                 accessibilityRole="button"
               >
-                <Ionicons
-                  name={item.folder ? "folder-outline" : "document-outline"}
-                  size={38}
-                  color="#67E8F9"
-                />
+                <View style={styles.fileIconBox}>
+                  <Ionicons
+                    name={item.folder ? "folder-outline" : "document-outline"}
+                    size={28}
+                    color={colors.accent}
+                  />
+                </View>
 
-                <Text style={styles.fileName} numberOfLines={2}>
+                <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="tail">
                   {item.name}
                 </Text>
               </Pressable>
@@ -1146,7 +1150,7 @@ export default function FilesScreen({
                     <Ionicons
                       name="checkmark-circle"
                       size={24}
-                      color="#4ADE80"
+                      color={isDark ? "#4ADE80" : "#15803D"}
                     />
                   </View>
                 )}
@@ -1166,7 +1170,7 @@ export default function FilesScreen({
                   <Ionicons
                     name="ellipsis-vertical"
                     size={22}
-                    color="#E0F2FE"
+                    color={colors.secondaryText}
                   />
                 </Pressable>
               )}
@@ -1193,7 +1197,7 @@ export default function FilesScreen({
             <Pressable
               style={[
                 styles.button,
-                { backgroundColor: "#FECACA", marginTop: 20 },
+                { backgroundColor: isDark ? "#7F1D1D" : "#FECACA", marginTop: 20 },
               ]}
               onPress={deleteMarked}
             >
@@ -1233,7 +1237,7 @@ export default function FilesScreen({
                       : "phone-portrait-outline"
                   }
                   size={24}
-                  color="#0369A1"
+                  color={colors.accent}
                 />
                 <Text style={[styles.buttonText, { flex: 1 }]}>
                   {volume.name}
@@ -1275,7 +1279,7 @@ export default function FilesScreen({
                 setCreatingFolder(true);
               }}
             >
-              <Ionicons name="folder-open-outline" size={24} color="#0369A1" />
+              <Ionicons name="folder-open-outline" size={24} color={colors.accent} />
               <Text style={styles.buttonText}>Criar pasta</Text>
             </Pressable>
             <Pressable
@@ -1308,7 +1312,7 @@ export default function FilesScreen({
                 setFolderError("");
               }}
               placeholder="Nome da pasta"
-              placeholderTextColor="#334155"
+              placeholderTextColor={colors.secondaryText}
               autoFocus
               autoCorrect={false}
               maxLength={120}
@@ -1319,7 +1323,7 @@ export default function FilesScreen({
             />
             {!!folderError && (
               <Text
-                style={[styles.emptyText, { color: "#B91C1C", marginTop: 12 }]}
+                style={[styles.emptyText, { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 12 }]}
               >
                 {folderError}
               </Text>
@@ -1380,7 +1384,7 @@ export default function FilesScreen({
                   <Pressable
                     style={[
                       styles.button,
-                      { backgroundColor: "#FECACA", marginTop: 20 },
+                      { backgroundColor: isDark ? "#7F1D1D" : "#FECACA", marginTop: 20 },
                     ]}
                     onPress={deleteSelected}
                   >
@@ -1429,7 +1433,7 @@ export default function FilesScreen({
                         if (item) void openItem(item);
                       }}
                     >
-                      <Ionicons name="open-outline" size={22} color="#0369A1" />
+                      <Ionicons name="open-outline" size={22} color={colors.accent} />
 
                       <Text style={styles.buttonText}>
                         {selected?.name.toLowerCase().endsWith(".apk")
@@ -1450,7 +1454,7 @@ export default function FilesScreen({
                           <Ionicons
                             name="download-outline"
                             size={22}
-                            color="#0369A1"
+                            color={colors.accent}
                           />
                           <Text style={styles.buttonText}>Extrair aqui</Text>
                         </Pressable>
@@ -1461,7 +1465,7 @@ export default function FilesScreen({
                           <Ionicons
                             name="folder-outline"
                             size={22}
-                            color="#0369A1"
+                            color={colors.accent}
                           />
                           <Text style={styles.buttonText}>
                             Extrair para uma nova pasta
@@ -1474,7 +1478,7 @@ export default function FilesScreen({
                           <Ionicons
                             name="folder-open-outline"
                             size={22}
-                            color="#0369A1"
+                            color={colors.accent}
                           />
                           <Text style={styles.buttonText}>
                             Extrair para outra pasta
@@ -1491,7 +1495,7 @@ export default function FilesScreen({
                         <Ionicons
                           name="copy-outline"
                           size={22}
-                          color="#0369A1"
+                          color={colors.accent}
                         />
 
                         <Text style={styles.buttonText}>
@@ -1506,7 +1510,7 @@ export default function FilesScreen({
                         <Ionicons
                           name="folder-open-outline"
                           size={22}
-                          color="#0369A1"
+                          color={colors.accent}
                         />
 
                         <Text style={styles.buttonText}>
@@ -1524,7 +1528,7 @@ export default function FilesScreen({
                         <Ionicons
                           name="pencil-outline"
                           size={22}
-                          color="#0369A1"
+                          color={colors.accent}
                         />
 
                         <Text style={styles.buttonText}>Renomear</Text>
@@ -1537,7 +1541,7 @@ export default function FilesScreen({
                         <Ionicons
                           name="share-social-outline"
                           size={22}
-                          color="#0369A1"
+                          color={colors.accent}
                         />
 
                         <Text style={styles.buttonText}>Compartilhar</Text>
@@ -1548,7 +1552,7 @@ export default function FilesScreen({
                     style={styles.menuOption}
                     onPress={() => setConfirmDelete(true)}
                   >
-                    <Ionicons name="trash-outline" size={22} color="#B91C1C" />
+                    <Ionicons name="trash-outline" size={22} color={isDark ? "#FCA5A5" : "#B91C1C"} />
 
                     <Text style={styles.deleteText}>Excluir</Text>
                   </Pressable>
@@ -1577,8 +1581,8 @@ export default function FilesScreen({
             {transferCreating && <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }}>
               <Text style={styles.alertTitle}>Criar nova pasta</Text>
               <Text style={styles.emptyText} numberOfLines={2}>{transferPath.map((folder) => folder.name).join(" / ")}</Text>
-              <TextInput style={[styles.input, { marginTop: 12 }]} value={transferName} onChangeText={(value) => { setTransferName(value); setTransferError(""); }} placeholder="Nome da pasta" placeholderTextColor="#334155" editable={!transferBusy} autoCorrect={false} autoFocus returnKeyType="done" onSubmitEditing={() => void createTransferFolder()} maxLength={120} />
-              {!!transferError && <Text style={[styles.emptyText, { color: "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
+              <TextInput style={[styles.input, { marginTop: 12 }]} value={transferName} onChangeText={(value) => { setTransferName(value); setTransferError(""); }} placeholder="Nome da pasta" placeholderTextColor={colors.secondaryText} editable={!transferBusy} autoCorrect={false} autoFocus returnKeyType="done" onSubmitEditing={() => void createTransferFolder()} maxLength={120} />
+              {!!transferError && <Text style={[styles.emptyText, { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
               <Pressable style={[styles.button, { marginTop: 12 }]} disabled={transferBusy} onPress={() => void createTransferFolder()}><Text style={styles.buttonText}>{transferBusy ? "Criando..." : "Criar pasta"}</Text></Pressable>
               <Pressable style={[styles.menuOption, { justifyContent: "center" }]} disabled={transferBusy} onPress={() => { Keyboard.dismiss(); setTransferCreating(false); setTransferError(""); }}><Text style={styles.buttonText}>Cancelar nova pasta</Text></Pressable>
             </ScrollView>}
@@ -1590,26 +1594,26 @@ export default function FilesScreen({
             </Text>
             {!transferCreating && transferPath.length > 0 && (
               <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => void browseTransfer(transferPath.slice(0, -1))}>
-                <Ionicons name="arrow-back" size={22} color="#0369A1" />
+                <Ionicons name="arrow-back" size={22} color={colors.accent} />
                 <Text style={styles.buttonText}>Voltar</Text>
               </Pressable>
             )}
-            {!transferCreating && (transferBusy ? <ActivityIndicator color="#0369A1" style={{ margin: 18 }} /> : (
+            {!transferCreating && (transferBusy ? <ActivityIndicator color={colors.accent} style={{ margin: 18 }} /> : (
               <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled">
                 {transferFolders.map((folder) => (
                   <Pressable key={folder.uri} style={styles.menuOption} onPress={() => void browseTransfer([...transferPath, folder])}>
-                    <Ionicons name="folder-outline" size={22} color="#0369A1" />
+                    <Ionicons name="folder-outline" size={22} color={colors.accent} />
                     <Text style={[styles.buttonText, { flex: 1 }]}>{folder.name}</Text>
                   </Pressable>
                 ))}
                 {!transferFolders.length && <Text style={styles.emptyText}>Nenhuma pasta disponível.</Text>}
               </ScrollView>
             ))}
-            {!!transferError && <Text style={[styles.emptyText, { color: "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
+            {!!transferError && <Text style={[styles.emptyText, { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
             {transferPath.length > 0 && (
               <>
                 <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => { setTransferName(""); setTransferError(""); setTransferCreating(true); }}>
-                  <Ionicons name="add-circle-outline" size={22} color="#0369A1" />
+                  <Ionicons name="add-circle-outline" size={22} color={colors.accent} />
                   <Text style={styles.buttonText}>Criar nova pasta</Text>
                 </Pressable>
                 <Pressable style={[styles.button, transferBusy && { opacity: 0.5 }]} disabled={transferBusy} onPress={() => void confirmTransfer()}>
@@ -1641,7 +1645,7 @@ export default function FilesScreen({
                   zipTarget && void browseZip(zipTarget, zipPath.slice(0, -1))
                 }
               >
-                <Ionicons name="arrow-back" size={22} color="#0369A1" />
+                <Ionicons name="arrow-back" size={22} color={colors.accent} />
                 <Text style={styles.buttonText}>Voltar</Text>
               </Pressable>
             )}
@@ -1655,7 +1659,7 @@ export default function FilesScreen({
                     void browseZip(zipTarget, [...zipPath, folder.uri])
                   }
                 >
-                  <Ionicons name="folder-outline" size={22} color="#0369A1" />
+                  <Ionicons name="folder-outline" size={22} color={colors.accent} />
                   <Text style={[styles.buttonText, { flex: 1 }]}>
                     {folder.name}
                   </Text>
@@ -1741,7 +1745,10 @@ export default function FilesScreen({
     </View>
   );
 }
-const styles = StyleSheet.create({
+const createStyles = (
+  colors: ReturnType<typeof useArchiveTheme>["colors"],
+  isDark: boolean,
+) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "transparent",
@@ -1754,12 +1761,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   title: {
-    color: "#FFFFFF",
+    color: colors.text,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 25,
   },
   subtitle: {
-    color: "#E0F2FE",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 14,
     marginTop: 5,
@@ -1778,9 +1785,9 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: 8,
     borderRadius: 12,
-    backgroundColor: "rgba(100,170,220,0.25)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125,211,252,0.50)",
+    borderColor: colors.border,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -1789,9 +1796,9 @@ const styles = StyleSheet.create({
     width: 44,
     height: 48,
     borderRadius: 12,
-    backgroundColor: "rgba(100,170,220,0.25)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125,211,252,0.50)",
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1802,9 +1809,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   screenButton: {
-    backgroundColor: "rgba(100,170,220,0.25)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125,211,252,0.50)",
+    borderColor: colors.border,
     borderRadius: 12,
     paddingHorizontal: 18,
     paddingVertical: 13,
@@ -1814,19 +1821,19 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   screenButtonText: {
-    color: "#FFFFFF",
+    color: colors.text,
     fontFamily: "Poppins_500Medium",
     fontSize: 14,
   },
   screenEmptyText: {
-    color: "#E0F2FE",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 14,
     lineHeight: 23,
     textAlign: "center",
   },
   button: {
-    backgroundColor: "rgba(255,255,255,0.70)",
+    backgroundColor: colors.iconBox,
     borderRadius: 12,
     paddingHorizontal: 18,
     paddingVertical: 13,
@@ -1836,35 +1843,35 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   buttonText: {
-    color: "#0C3455",
+    color: colors.modalText,
     fontFamily: "Poppins_500Medium",
     fontSize: 14,
   },
   back: {
     padding: 12,
     borderRadius: 12,
-    backgroundColor: "rgba(100,170,220,0.25)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125,211,252,0.50)",
+    borderColor: colors.border,
   },
   pathArea: {
     paddingHorizontal: 20,
     marginTop: 14,
   },
   path: {
-    color: "#E0F2FE",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
     marginBottom: 0,
   },
   input: {
-    backgroundColor: "rgba(255,255,255,0.75)",
+    backgroundColor: colors.iconBox,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.85)",
+    borderColor: colors.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: "#0C3455",
+    color: colors.modalText,
     fontFamily: "Poppins_400Regular",
     fontSize: 14,
   },
@@ -1875,37 +1882,44 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 10,
   },
-  columns: {
-    gap: 10,
-  },
   row: {
-    flex: 1,
-    maxWidth: "49%",
-    height: 112,
-    backgroundColor: "rgba(100,170,220,0.25)",
+    width: "100%",
+    height: 65,
+    flexDirection: "row",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125,211,252,0.50)",
+    borderColor: colors.border,
     borderRadius: 18,
-    padding: 8,
+    paddingHorizontal: 10,
     alignItems: "center",
   },
+  fileIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: colors.iconBox,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   fileName: {
-    color: "#FFFFFF",
+    flex: 1,
+    minWidth: 0,
+    color: colors.text,
     fontFamily: "Poppins_400Regular",
-    fontSize: 12,
-    textAlign: "center",
+    fontSize: 14,
+    textAlign: "left",
   },
   empty: {
-    backgroundColor: "rgba(100,170,220,0.25)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125,211,252,0.50)",
+    borderColor: colors.border,
     padding: 24,
     borderRadius: 18,
     alignItems: "center",
     gap: 15,
   },
   emptyText: {
-    color: "#334155",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 14,
     lineHeight: 23,
@@ -1913,7 +1927,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(15,40,65,0.25)",
+    backgroundColor: isDark ? "rgba(0,0,0,0.40)" : "rgba(15,40,65,0.25)",
     justifyContent: "center",
     alignItems: "center",
     padding: 24,
@@ -1921,14 +1935,14 @@ const styles = StyleSheet.create({
   alert: {
     width: "100%",
     maxWidth: 340,
-    backgroundColor: "rgba(235,247,255,0.90)",
+    backgroundColor: colors.modal,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.85)",
+    borderColor: colors.border,
     borderRadius: 20,
     padding: 24,
   },
   alertTitle: {
-    color: "#0C3455",
+    color: colors.modalText,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 20,
     marginBottom: 12,
@@ -1936,17 +1950,15 @@ const styles = StyleSheet.create({
   },
   itemContent: {
     flex: 1,
-    width: "100%",
+    minWidth: 0,
+    height: "100%",
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
+    gap: 10,
   },
   moreButton: {
-    position: "absolute",
-    top: 0,
-    right: 0,
     width: 36,
-    height: 36,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1958,7 +1970,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   deleteText: {
-    color: "#B91C1C",
+    color: isDark ? "#FCA5A5" : "#B91C1C",
     fontFamily: "Poppins_500Medium",
     fontSize: 14,
   },

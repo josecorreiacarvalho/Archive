@@ -10,6 +10,8 @@ import {
   View,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import Constants from "expo-constants";
+import { useArchiveTheme } from "../../lib/theme";
 
 import ArchiveStorage, { type TrashInfo } from "../../modules/archive-storage";
 
@@ -39,6 +41,8 @@ function formatBytes(bytes: number): string {
 }
 
 export default function SettingsScreen() {
+  const { mode, colors, setTheme } = useArchiveTheme();
+  const styles = createStyles(colors);
   const [trashVisible, setTrashVisible] = useState(false);
 
   const [trashInfo, setTrashInfo] = useState<TrashInfo | null>(null);
@@ -154,18 +158,49 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        {/* APARÊNCIA */}
+        <View style={styles.card}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="color-palette-outline" size={23} color={colors.accent} />
+            <Text style={styles.sectionTitle}>Aparência</Text>
+          </View>
+          <Text style={styles.description}>Personalize o visual do Archive.</Text>
+          <View style={styles.themeRow}>
+            {(["light", "dark"] as const).map((item) => {
+              const selected = mode === item;
+              const foreground = selected
+                ? (mode === "dark" ? "#041532" : "#FFFFFF")
+                : colors.text;
+              return (
+                <Pressable
+                  key={item}
+                  onPress={() => void setTheme(item)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={[styles.themeButton, selected && styles.themeSelected]}
+                >
+                  <Ionicons name={item === "light" ? "sunny-outline" : "moon-outline"} size={21} color={foreground} />
+                  <Text style={[styles.themeLabel, { color: foreground }]}>
+                    {item === "light" ? "Claro" : "Escuro"}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
         {/* INFORMAÇÕES DO APLICATIVO */}
 
         <View style={styles.card}>
           <View style={styles.appHeader}>
             <View style={styles.iconBox}>
-              <Ionicons name="folder-open-outline" size={28} color="#67E8F9" />
+              <Ionicons name="folder-open-outline" size={28} color={colors.accent} />
             </View>
 
             <View style={styles.appInfo}>
               <Text style={styles.cardTitle}>Archive</Text>
 
-              <Text style={styles.version}>Versão 1.0.6</Text>
+              <Text style={styles.version}>Versão {Constants.expoConfig?.version ?? "1.0.6"}</Text>
             </View>
           </View>
 
@@ -179,7 +214,7 @@ export default function SettingsScreen() {
             <Ionicons
               name="shield-checkmark-outline"
               size={21}
-              color="#67E8F9"
+              color={colors.accent}
             />
 
             <Text style={styles.sectionTitle}>Acesso às pastas</Text>
@@ -204,7 +239,7 @@ export default function SettingsScreen() {
           style={({ pressed }) => [styles.trashCard, pressed && styles.pressed]}
         >
           <View style={styles.trashIconBox}>
-            <Ionicons name="trash-outline" size={27} color="#67E8F9" />
+            <Ionicons name="trash-outline" size={27} color={colors.accent} />
           </View>
 
           <View style={styles.trashCardInfo}>
@@ -215,7 +250,7 @@ export default function SettingsScreen() {
             </Text>
           </View>
 
-          <Ionicons name="chevron-forward" size={21} color="#67E8F9" />
+
         </Pressable>
 
         {/* DESENVOLVEDOR */}
@@ -224,7 +259,7 @@ export default function SettingsScreen() {
           <View style={styles.developerInfo}>
             <Text style={styles.developerLabel}>Desenvolvido por</Text>
 
-            <Text style={styles.name}>José C Carvalho</Text>
+            <Text style={styles.name}>José Correia Carvalho</Text>
 
             <Image
               source={require("../../assets/images/rubrica-dark.png")}
@@ -264,7 +299,7 @@ export default function SettingsScreen() {
               <Ionicons
                 name={confirmEmpty ? "warning-outline" : "trash-outline"}
                 size={34}
-                color={confirmEmpty ? "#DC2626" : "#0369A1"}
+                color={confirmEmpty ? colors.danger : colors.accent}
               />
             </View>
 
@@ -287,7 +322,7 @@ export default function SettingsScreen() {
                   onPress={() => processTrash(true)}
                   disabled={busy}
                 >
-                  <Ionicons name="trash-outline" size={21} color="#FFFFFF" />
+                  <Ionicons name="trash-outline" size={21} color={colors.danger} />
 
                   <Text style={styles.buttonText}>Excluir permanentemente</Text>
                 </Pressable>
@@ -326,7 +361,7 @@ export default function SettingsScreen() {
                   </View>
                 </View>
 
-                {busy && <ActivityIndicator size="small" color="#67E8F9" />}
+                {busy && <ActivityIndicator size="small" color={colors.accent} />}
 
                 {!busy && trashInfo?.count === 0 && (
                   <Text style={styles.modalDescription}>
@@ -344,7 +379,7 @@ export default function SettingsScreen() {
                     actionsDisabled && styles.disabled,
                   ]}
                 >
-                  <Ionicons name="refresh-outline" size={22} color="#67E8F9" />
+                  <Ionicons name="refresh-outline" size={22} color={colors.accent} />
 
                   <Text style={styles.buttonText}>Restaurar todos</Text>
                 </Pressable>
@@ -357,7 +392,7 @@ export default function SettingsScreen() {
                     actionsDisabled && styles.disabled,
                   ]}
                 >
-                  <Ionicons name="trash-outline" size={21} color="#FFFFFF" />
+                  <Ionicons name="trash-outline" size={21} color={colors.danger} />
 
                   <Text style={styles.buttonText}>Esvaziar lixeira</Text>
                 </Pressable>
@@ -378,7 +413,16 @@ export default function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => StyleSheet.create({
+  themeRow: { flexDirection: "row", gap: 10, marginTop: 7 },
+  themeButton: {
+    flex: 1, minHeight: 43, borderRadius: 13, borderWidth: 1,
+    borderColor: colors.border, backgroundColor: colors.iconBox,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
+  },
+  themeSelected: { borderColor: colors.accent, backgroundColor: colors.accent },
+  themeLabel: { fontFamily: "Poppins_500Medium", fontSize: 13 },
+
   container: {
     flex: 1,
     backgroundColor: "transparent",
@@ -392,7 +436,7 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    color: "#FFFFFF",
+    color: colors.text,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 25,
   },
@@ -410,9 +454,9 @@ const styles = StyleSheet.create({
   },
 
   card: {
-    backgroundColor: "rgba(100, 170, 220, 0.25)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125, 211, 252, 0.50)",
+    borderColor: colors.border,
     borderRadius: 18,
     padding: 11,
     gap: 5,
@@ -429,7 +473,7 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 13,
-    backgroundColor: "rgba(125, 211, 252, 0.20)",
+    backgroundColor: colors.iconBox,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -439,19 +483,19 @@ const styles = StyleSheet.create({
   },
 
   cardTitle: {
-    color: "#FFFFFF",
+    color: colors.text,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 21,
   },
 
   version: {
-    color: "#E0F2FE",
+    color: colors.secondaryText,
     fontFamily: "Poppins_500Medium",
     fontSize: 11,
   },
 
   description: {
-    color: "#E0F2FE",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 11.5,
     lineHeight: 17,
@@ -466,7 +510,7 @@ const styles = StyleSheet.create({
   },
 
   sectionTitle: {
-    color: "#FFFFFF",
+    color: colors.text,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 14,
   },
@@ -474,16 +518,16 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     width: "100%",
-    backgroundColor: "rgba(125, 211, 252, 0.30)",
+    backgroundColor: colors.divider,
     marginVertical: 2,
   },
 
   trashCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(100, 170, 220, 0.25)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125, 211, 252, 0.50)",
+    borderColor: colors.border,
     borderRadius: 18,
     padding: 11,
     gap: 10,
@@ -493,7 +537,7 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 13,
-    backgroundColor: "rgba(125, 211, 252, 0.20)",
+    backgroundColor: colors.iconBox,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -503,13 +547,13 @@ const styles = StyleSheet.create({
   },
 
   trashCardTitle: {
-    color: "#FFFFFF",
+    color: colors.text,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 16,
   },
 
   trashCardDescription: {
-    color: "#E0F2FE",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 11,
     lineHeight: 16,
@@ -523,9 +567,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(100, 170, 220, 0.25)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(125, 211, 252, 0.50)",
+    borderColor: colors.border,
     borderRadius: 18,
     padding: 10,
     gap: 10,
@@ -538,14 +582,14 @@ const styles = StyleSheet.create({
   },
 
   developerLabel: {
-    color: "#E0F2FE",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 11,
     marginBottom: 3,
   },
 
   name: {
-    color: "#FFFFFF",
+    color: colors.text,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 16,
   },
@@ -561,7 +605,7 @@ const styles = StyleSheet.create({
     height: 105,
     borderRadius: 15,
     borderWidth: 1.5,
-    borderColor: "#67E8F9",
+    borderColor: colors.accent,
     resizeMode: "cover",
   },
 
@@ -576,9 +620,9 @@ const styles = StyleSheet.create({
   modalCard: {
     width: "100%",
     maxWidth: 400,
-    backgroundColor: "rgba(224, 242, 254, 0.90)",
+    backgroundColor: colors.modal,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    borderColor: colors.border,
     borderRadius: 24,
     padding: 20,
     gap: 12,
@@ -589,20 +633,20 @@ const styles = StyleSheet.create({
     width: 62,
     height: 62,
     borderRadius: 19,
-    backgroundColor: "rgba(3, 105, 161, 0.08)",
+    backgroundColor: colors.iconBox,
     justifyContent: "center",
     alignItems: "center",
   },
 
   modalTitle: {
-    color: "#0C3653",
+    color: colors.modalText,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 22,
     textAlign: "center",
   },
 
   modalDescription: {
-    color: "#334155",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
     lineHeight: 19,
@@ -613,9 +657,9 @@ const styles = StyleSheet.create({
     width: "100%",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.30)",
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: "rgba(3, 105, 161, 0.15)",
+    borderColor: colors.border,
     borderRadius: 16,
     paddingVertical: 15,
     paddingHorizontal: 5,
@@ -628,14 +672,14 @@ const styles = StyleSheet.create({
   },
 
   statLabel: {
-    color: "#334155",
+    color: colors.secondaryText,
     fontFamily: "Poppins_400Regular",
     fontSize: 10,
     textAlign: "center",
   },
 
   statValue: {
-    color: "#0C3653",
+    color: colors.modalText,
     fontFamily: "Poppins_600SemiBold",
     fontSize: 19,
     textAlign: "center",
@@ -644,14 +688,14 @@ const styles = StyleSheet.create({
   statDivider: {
     width: 1,
     height: 38,
-    backgroundColor: "rgba(3, 105, 161, 0.20)",
+    backgroundColor: colors.divider,
   },
 
   restoreButton: {
     width: "100%",
     minHeight: 46,
     borderRadius: 13,
-    backgroundColor: "rgba(3, 105, 161, 0.08)",
+    backgroundColor: colors.iconBox,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -680,14 +724,14 @@ const styles = StyleSheet.create({
   },
 
   buttonText: {
-    color: "#0C3653",
+    color: colors.modalText,
     fontFamily: "Poppins_500Medium",
     fontSize: 13,
     textAlign: "center",
   },
 
   deleteText: {
-    color: "#DC2626",
+    color: colors.danger,
     fontFamily: "Poppins_500Medium",
     fontSize: 13,
     textAlign: "center",
@@ -698,14 +742,14 @@ const styles = StyleSheet.create({
   },
 
   warningText: {
-    color: "#DC2626",
+    color: colors.danger,
     fontFamily: "Poppins_500Medium",
     fontSize: 12,
     textAlign: "center",
   },
 
   message: {
-    color: "#0C3653",
+    color: colors.modalText,
     fontFamily: "Poppins_400Regular",
     fontSize: 12,
     lineHeight: 19,

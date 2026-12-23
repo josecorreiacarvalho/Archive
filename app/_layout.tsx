@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { useEffect } from "react";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
 import {
   useFonts,
   Poppins_400Regular,
@@ -9,9 +10,16 @@ import {
   Poppins_700Bold,
 } from "@expo-google-fonts/poppins";
 
+import {
+  ThemeProvider,
+  useArchiveTheme,
+} from "../lib/theme";
+
 SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+function RootNavigator() {
+  const { ready, isDark, colors } = useArchiveTheme();
+
   const [loaded, error] = useFonts({
     Poppins_400Regular,
     Poppins_500Medium,
@@ -20,14 +28,35 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (loaded || error) {
+    if (ready && (loaded || error)) {
       void SplashScreen.hideAsync();
     }
-  }, [loaded, error]);
+  }, [ready, loaded, error]);
 
-  if (!loaded && !error) {
+  if (!ready || (!loaded && !error)) {
     return null;
   }
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <>
+      <StatusBar style={isDark ? "light" : "dark"} />
+
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: {
+            backgroundColor: colors.background,
+          },
+        }}
+      />
+    </>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <RootNavigator />
+    </ThemeProvider>
+  );
 }
