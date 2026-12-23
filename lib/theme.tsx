@@ -43,7 +43,7 @@ const themes = {
     inactive: "#E0F2FE",
 
     card: "rgba(100,170,220,0.25)",
-    border: "rgba(125,211,252,0.50)",
+    border: "rgba(3,105,161,0.40)",
     iconBox: "rgba(125,211,252,0.20)",
     divider: "rgba(125,211,252,0.30)",
 

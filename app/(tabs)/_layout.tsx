@@ -5,15 +5,12 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useArchiveTheme } from "../../lib/theme";
 
 export default function TabLayout() {
-  const { colors } = useArchiveTheme();
+  const { colors, isDark } = useArchiveTheme();
 
   return (
     <ImageBackground
       source={colors.image}
-      style={[
-        styles.background,
-        { backgroundColor: colors.background },
-      ]}
+      style={[styles.background, { backgroundColor: colors.background }]}
       resizeMode="cover"
     >
       <Tabs
@@ -43,10 +40,11 @@ export default function TabLayout() {
             styles.tabBar,
             {
               backgroundColor: colors.tabBar,
-              borderColor: colors.tabBorder,
+              borderColor: isDark ? "transparent" : "#6595B8",
+              borderWidth: isDark ? 0 : 1.5,
+              borderTopWidth: isDark ? 0 : 1.5,
             },
           ],
-
           tabBarItemStyle: {
             paddingVertical: 3,
           },
@@ -72,11 +70,7 @@ export default function TabLayout() {
             title: "Arquivos",
             tabBarIcon: ({ focused }) => (
               <Ionicons
-                name={
-                  focused
-                    ? "folder-open"
-                    : "folder-open-outline"
-                }
+                name={focused ? "folder-open" : "folder-open-outline"}
                 color={focused ? colors.accent : colors.inactive}
                 size={25}
               />
@@ -90,9 +84,7 @@ export default function TabLayout() {
             title: "Downloads",
             tabBarIcon: ({ focused }) => (
               <Ionicons
-                name={
-                  focused ? "download" : "download-outline"
-                }
+                name={focused ? "download" : "download-outline"}
                 color={focused ? colors.accent : colors.inactive}
                 size={25}
               />
@@ -106,9 +98,7 @@ export default function TabLayout() {
             title: "Ajustes",
             tabBarIcon: ({ focused }) => (
               <Ionicons
-                name={
-                  focused ? "settings" : "settings-outline"
-                }
+                name={focused ? "settings" : "settings-outline"}
                 color={focused ? colors.accent : colors.inactive}
                 size={25}
               />

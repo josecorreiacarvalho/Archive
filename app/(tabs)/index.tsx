@@ -24,10 +24,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(205, insets.top + 150) },
-        ]}
+        style={[styles.header, { paddingTop: Math.max(205, insets.top + 150) }]}
       >
         <Text style={styles.title}>Seus arquivos organizados</Text>
 
@@ -40,6 +37,7 @@ export default function HomeScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={false}
       >
         {[
           {
@@ -65,10 +63,7 @@ export default function HomeScreen() {
         ].map((category) => (
           <Pressable
             key={category.title}
-            style={({ pressed }) => [
-              styles.card,
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.card, pressed && styles.pressed]}
             onPress={() =>
               router.push({
                 pathname: "/archive",
@@ -78,21 +73,13 @@ export default function HomeScreen() {
             accessibilityRole="button"
           >
             <View style={styles.iconBox}>
-              <Ionicons
-                name={category.icon}
-                size={30}
-                color={colors.accent}
-              />
+              <Ionicons name={category.icon} size={30} color={colors.accent} />
             </View>
 
             <View style={styles.cardText}>
-              <Text style={styles.cardTitle}>
-                {category.title}
-              </Text>
+              <Text style={styles.cardTitle}>{category.title}</Text>
 
-              <Text style={styles.cardDescription}>
-                {category.description}
-              </Text>
+              <Text style={styles.cardDescription}>{category.description}</Text>
             </View>
           </Pressable>
         ))}
@@ -106,9 +93,7 @@ export default function HomeScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.alertCard}>
-            <Text style={styles.alertTitle}>
-              {alertTitle}
-            </Text>
+            <Text style={styles.alertTitle}>{alertTitle}</Text>
 
             <Text style={styles.alertMessage}>
               O acesso aos arquivos desta categoria será configurado na próxima
@@ -120,9 +105,7 @@ export default function HomeScreen() {
               onPress={() => setAlertTitle(null)}
               accessibilityRole="button"
             >
-              <Text style={styles.alertButtonText}>
-                OK
-              </Text>
+              <Text style={styles.alertButtonText}>OK</Text>
             </Pressable>
           </View>
         </View>
@@ -179,8 +162,8 @@ const createStyles = (
     card: {
       height: 112,
       backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
+      borderWidth: isDark ? 1 : 1.5,
+      borderColor: isDark ? colors.border : "#6595B8",
       borderRadius: 18,
       padding: 18,
       flexDirection: "row",
@@ -221,9 +204,7 @@ const createStyles = (
 
     modalOverlay: {
       flex: 1,
-      backgroundColor: isDark
-        ? "rgba(0,0,0,0.40)"
-        : "rgba(15,40,65,0.25)",
+      backgroundColor: isDark ? "rgba(0,0,0,0.40)" : "rgba(15,40,65,0.25)",
       justifyContent: "center",
       alignItems: "center",
       padding: 24,

@@ -41,8 +41,8 @@ function formatBytes(bytes: number): string {
 }
 
 export default function SettingsScreen() {
-  const { mode, colors, setTheme } = useArchiveTheme();
-  const styles = createStyles(colors);
+  const { mode, colors, setTheme, isDark } = useArchiveTheme();
+  const styles = createStyles(colors, isDark);
   const [trashVisible, setTrashVisible] = useState(false);
 
   const [trashInfo, setTrashInfo] = useState<TrashInfo | null>(null);
@@ -413,11 +413,11 @@ export default function SettingsScreen() {
   );
 }
 
-const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => StyleSheet.create({
+const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"], isDark: boolean) => StyleSheet.create({
   themeRow: { flexDirection: "row", gap: 10, marginTop: 7 },
   themeButton: {
-    flex: 1, minHeight: 43, borderRadius: 13, borderWidth: 1,
-    borderColor: colors.border, backgroundColor: colors.iconBox,
+    flex: 1, minHeight: 43, borderRadius: 13, borderWidth: isDark ? 1 : 1.5,
+    borderColor: isDark ? colors.border : "#6595B8", backgroundColor: colors.iconBox,
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
   },
   themeSelected: { borderColor: colors.accent, backgroundColor: colors.accent },
@@ -448,15 +448,15 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
 
   content: {
     paddingHorizontal: 20,
-    paddingTop: 5,
+    paddingTop: 42,
     paddingBottom: 5,
     gap: 12,
   },
 
   card: {
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: isDark ? 1 : 1.5,
+    borderColor: isDark ? colors.border : "#6595B8",
     borderRadius: 18,
     padding: 11,
     gap: 5,
@@ -526,8 +526,8 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: isDark ? 1 : 1.5,
+    borderColor: isDark ? colors.border : "#6595B8",
     borderRadius: 18,
     padding: 11,
     gap: 10,
@@ -568,8 +568,8 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: isDark ? 1 : 1.5,
+    borderColor: isDark ? colors.border : "#6595B8",
     borderRadius: 18,
     padding: 10,
     gap: 10,
@@ -621,18 +621,18 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
     width: "100%",
     maxWidth: 400,
     backgroundColor: colors.modal,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 24,
-    padding: 20,
-    marginTop: 60,
-    gap: 12,
+    borderWidth: isDark ? 1 : 1.5,
+    borderColor: isDark ? colors.border : "#6595B8",
+    borderRadius: 18,
+    padding: 18,
+    marginTop: 138,
+    gap: 9,
     alignItems: "center",
   },
 
   modalIcon: {
-    width: 62,
-    height: 62,
+    width: 46,
+    height: 46,
     borderRadius: 19,
     backgroundColor: colors.iconBox,
     justifyContent: "center",
@@ -659,10 +659,10 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: isDark ? 1 : 1.5,
+    borderColor: isDark ? colors.border : "#6595B8",
     borderRadius: 16,
-    paddingVertical: 15,
+    paddingVertical: 8,
     paddingHorizontal: 5,
   },
 
@@ -694,7 +694,7 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
 
   restoreButton: {
     width: "100%",
-    minHeight: 46,
+    minHeight: 38,
     borderRadius: 13,
     backgroundColor: colors.iconBox,
     flexDirection: "row",
@@ -706,7 +706,7 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
 
   deleteButton: {
     width: "100%",
-    minHeight: 46,
+    minHeight: 38,
     borderRadius: 13,
     backgroundColor: "rgba(220, 38, 38, 0.08)",
     flexDirection: "row",
@@ -718,7 +718,7 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"]) => S
 
   closeButton: {
     width: "100%",
-    minHeight: 42,
+    minHeight: 32,
     borderRadius: 13,
     justifyContent: "center",
     alignItems: "center",

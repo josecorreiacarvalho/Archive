@@ -55,11 +55,11 @@ jobs:
       - name: Preparar APK
         run: |
           mkdir -p apk
-          cp android/app/build/outputs/apk/release/app-release.apk apk/Archive-1.0.6.apk
+          cp android/app/build/outputs/apk/release/app-release.apk apk/Archive-1.1.0.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Archive-1.0.6
-          path: apk/Archive-1.0.6.apk
+          name: Archive-1.1.0
+          path: apk/Archive-1.1.0.apk
           retention-days: 15

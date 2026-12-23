@@ -129,7 +129,10 @@ export default function FilesScreen({
   const [folderMenu, setFolderMenu] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const opening = useRef(false);
-  const [transferTarget, setTransferTarget] = useState<{ item: Item; move: boolean } | null>(null);
+  const [transferTarget, setTransferTarget] = useState<{
+    item: Item;
+    move: boolean;
+  } | null>(null);
   const [transferPath, setTransferPath] = useState<Item[]>([]);
   const [transferFolders, setTransferFolders] = useState<Item[]>([]);
   const [transferBusy, setTransferBusy] = useState(false);
@@ -521,9 +524,9 @@ export default function FilesScreen({
 
     try {
       if (!ArchiveStorage || typeof ArchiveStorage.moveToTrash !== "function") {
-          throw new Error("Lixeira indisponível.");
-        }
-        await ArchiveStorage.moveToTrash(item.uri);
+        throw new Error("Lixeira indisponível.");
+      }
+      await ArchiveStorage.moveToTrash(item.uri);
     } catch (error) {
       setMessage(
         "Não foi possível mover o item para a lixeira.\n\n" + errorText(error),
@@ -552,7 +555,10 @@ export default function FilesScreen({
     const failures: string[] = [];
     for (const item of targets) {
       try {
-        if (!ArchiveStorage || typeof ArchiveStorage.moveToTrash !== "function") {
+        if (
+          !ArchiveStorage ||
+          typeof ArchiveStorage.moveToTrash !== "function"
+        ) {
           throw new Error("Lixeira indisponível.");
         }
         await ArchiveStorage.moveToTrash(item.uri);
@@ -663,9 +669,19 @@ export default function FilesScreen({
   async function readTransferFolders(next: Item[]) {
     if (!ArchiveStorage) throw new Error("Armazenamento indisponível.");
     const folders: Item[] = next.length
-      ? (await ArchiveStorage.listDirectory(next[next.length - 1].uri)).filter((entry) => entry.folder)
-      : (await ArchiveStorage.getVolumes()).filter((volume) => !volume.readOnly).map((volume) => ({ uri: volume.uri, name: volume.name, folder: true }));
-    setTransferFolders(folders.sort((a, b) => a.name.localeCompare(b.name, "pt-BR")));
+      ? (await ArchiveStorage.listDirectory(next[next.length - 1].uri)).filter(
+          (entry) => entry.folder,
+        )
+      : (await ArchiveStorage.getVolumes())
+          .filter((volume) => !volume.readOnly)
+          .map((volume) => ({
+            uri: volume.uri,
+            name: volume.name,
+            folder: true,
+          }));
+    setTransferFolders(
+      folders.sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    );
     setTransferPath(next);
   }
 
@@ -675,9 +691,14 @@ export default function FilesScreen({
     setTransferBusy(true);
     setTransferError("");
     setTransferCreating(false);
-    try { await readTransferFolders(next); }
-    catch (error) { setTransferError(errorText(error)); }
-    finally { lock.current = false; setTransferBusy(false); }
+    try {
+      await readTransferFolders(next);
+    } catch (error) {
+      setTransferError(errorText(error));
+    } finally {
+      lock.current = false;
+      setTransferBusy(false);
+    }
   }
 
   function transferSelected(move: boolean) {
@@ -692,7 +713,12 @@ export default function FilesScreen({
   async function createTransferFolder() {
     if (!ArchiveStorage || lock.current || !transferPath.length) return;
     const name = transferName.trim();
-    if (!name || name === "." || name === ".." || /[\\/<>:"|?*\u0000-\u001f]/.test(name)) {
+    if (
+      !name ||
+      name === "." ||
+      name === ".." ||
+      /[\\/<>:"|?*\u0000-\u001f]/.test(name)
+    ) {
       setTransferError("Digite um nome válido para a pasta.");
       return;
     }
@@ -700,7 +726,10 @@ export default function FilesScreen({
     setTransferBusy(true);
     setTransferError("");
     try {
-      await ArchiveStorage.createDirectory(transferPath[transferPath.length - 1].uri, name);
+      await ArchiveStorage.createDirectory(
+        transferPath[transferPath.length - 1].uri,
+        name,
+      );
       cache.current.clear();
       storageRevision++;
       Keyboard.dismiss();
@@ -708,25 +737,41 @@ export default function FilesScreen({
       setTransferName("");
       const parent = transferPath[transferPath.length - 1];
       const children = await ArchiveStorage.listDirectory(parent.uri);
-      const createdFolder = children.find((entry) => entry.folder && entry.name === name);
+      const createdFolder = children.find(
+        (entry) => entry.folder && entry.name === name,
+      );
       if (!createdFolder) {
         await readTransferFolders(transferPath);
         throw new Error("Pasta criada. Selecione a nova pasta na lista.");
       }
       await readTransferFolders([...transferPath, createdFolder]);
-    } catch (error) { setTransferError(errorText(error)); }
-    finally { lock.current = false; setTransferBusy(false); }
+    } catch (error) {
+      setTransferError(errorText(error));
+    } finally {
+      lock.current = false;
+      setTransferBusy(false);
+    }
   }
 
   async function confirmTransfer() {
-    if (!ArchiveStorage || !transferTarget || !transferPath.length || lock.current) return;
+    if (
+      !ArchiveStorage ||
+      !transferTarget ||
+      !transferPath.length ||
+      lock.current
+    )
+      return;
     const { item, move } = transferTarget;
     const destinationUri = transferPath[transferPath.length - 1].uri;
     lock.current = true;
     setTransferBusy(true);
     setTransferError("");
     try {
-      const transfer = await ArchiveStorage.transferFile(item.uri, destinationUri, move);
+      const transfer = await ArchiveStorage.transferFile(
+        item.uri,
+        destinationUri,
+        move,
+      );
       let result = move
         ? transfer.moved
           ? "Arquivo movido para a pasta escolhida."
@@ -735,12 +780,18 @@ export default function FilesScreen({
       cache.current.clear();
       storageRevision++;
       setTransferTarget(null);
-      try { await load(path); }
-      catch { result += " Não foi possível atualizar a lista. Toque em Atualizar."; }
+      try {
+        await load(path);
+      } catch {
+        result += " Não foi possível atualizar a lista. Toque em Atualizar.";
+      }
       setMessage(result);
     } catch (error) {
       setTransferError(errorText(error));
-    } finally { lock.current = false; setTransferBusy(false); }
+    } finally {
+      lock.current = false;
+      setTransferBusy(false);
+    }
   }
 
   async function extractZip(
@@ -928,7 +979,11 @@ export default function FilesScreen({
             disabled={busy}
             accessibilityLabel="Excluir selecionados"
           >
-            <Ionicons name="trash-outline" size={24} color={isDark ? "#FCA5A5" : "#B91C1C"} />
+            <Ionicons
+              name="trash-outline"
+              size={24}
+              color={isDark ? "#FCA5A5" : "#B91C1C"}
+            />
           </Pressable>
         </View>
       ) : (
@@ -957,7 +1012,11 @@ export default function FilesScreen({
                   ? "Procurando armazenamentos..."
                   : (activeVolume?.name ?? "Armazenamento interno")}
               </Text>
-              <Ionicons name="chevron-down" size={16} color={colors.secondaryText} />
+              <Ionicons
+                name="chevron-down"
+                size={16}
+                color={colors.secondaryText}
+              />
             </Pressable>
           )}
           {activeCategory && (
@@ -1004,7 +1063,11 @@ export default function FilesScreen({
               disabled={busy}
               accessibilityLabel="Opções da pasta"
             >
-              <Ionicons name="ellipsis-vertical" size={24} color={colors.accent} />
+              <Ionicons
+                name="ellipsis-vertical"
+                size={24}
+                color={colors.accent}
+              />
             </Pressable>
           )}
           {path.length > 1 && !activeCategory && (
@@ -1070,7 +1133,11 @@ export default function FilesScreen({
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons name="folder-open-outline" size={42} color={colors.accent} />
+              <Ionicons
+                name="folder-open-outline"
+                size={42}
+                color={colors.accent}
+              />
 
               <Text style={styles.screenEmptyText}>
                 {path.length === 0
@@ -1138,7 +1205,11 @@ export default function FilesScreen({
                   />
                 </View>
 
-                <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="tail">
+                <Text
+                  style={styles.fileName}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
                   {item.name}
                 </Text>
               </Pressable>
@@ -1186,7 +1257,7 @@ export default function FilesScreen({
         onRequestClose={() => setConfirmMarked(false)}
       >
         <View style={styles.overlay}>
-          <View style={styles.alert}>
+          <View style={[styles.alert, styles.markedAlert]}>
             <Text style={styles.alertTitle}>
               Excluir {marked.length} item(ns)?
             </Text>
@@ -1197,7 +1268,10 @@ export default function FilesScreen({
             <Pressable
               style={[
                 styles.button,
-                { backgroundColor: isDark ? "#7F1D1D" : "#FECACA", marginTop: 20 },
+                {
+                  backgroundColor: isDark ? "#7F1D1D" : "#FECACA",
+                  marginTop: 20,
+                },
               ]}
               onPress={deleteMarked}
             >
@@ -1279,7 +1353,11 @@ export default function FilesScreen({
                 setCreatingFolder(true);
               }}
             >
-              <Ionicons name="folder-open-outline" size={24} color={colors.accent} />
+              <Ionicons
+                name="folder-open-outline"
+                size={24}
+                color={colors.accent}
+              />
               <Text style={styles.buttonText}>Criar pasta</Text>
             </Pressable>
             <Pressable
@@ -1301,50 +1379,59 @@ export default function FilesScreen({
       >
         <KeyboardAvoidingView behavior="height" style={styles.overlay}>
           <View style={[styles.alert, { maxHeight: "95%", flexShrink: 1 }]}>
-            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }}>
-            <Text style={styles.alertTitle}>Criar pasta</Text>
-            <Text style={styles.emptyText}>Na pasta que está aberta</Text>
-            <TextInput
-              style={[styles.input, { marginTop: 16 }]}
-              value={folderName}
-              onChangeText={(value) => {
-                setFolderName(value);
-                setFolderError("");
-              }}
-              placeholder="Nome da pasta"
-              placeholderTextColor={colors.secondaryText}
-              autoFocus
-              autoCorrect={false}
-              maxLength={120}
-              editable={!folderBusy}
-              returnKeyType="done"
-              onSubmitEditing={() => void createFolder()}
-              accessibilityLabel="Nome da nova pasta"
-            />
-            {!!folderError && (
-              <Text
-                style={[styles.emptyText, { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 12 }]}
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              style={{ flexGrow: 0, flexShrink: 1 }}
+            >
+              <Text style={styles.alertTitle}>Criar pasta</Text>
+              <Text style={styles.emptyText}>Na pasta que está aberta</Text>
+              <TextInput
+                style={[styles.input, { marginTop: 16 }]}
+                value={folderName}
+                onChangeText={(value) => {
+                  setFolderName(value);
+                  setFolderError("");
+                }}
+                placeholder="Nome da pasta"
+                placeholderTextColor={colors.secondaryText}
+                autoFocus
+                autoCorrect={false}
+                maxLength={120}
+                editable={!folderBusy}
+                returnKeyType="done"
+                onSubmitEditing={() => void createFolder()}
+                accessibilityLabel="Nome da nova pasta"
+              />
+              {!!folderError && (
+                <Text
+                  style={[
+                    styles.emptyText,
+                    { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 12 },
+                  ]}
+                >
+                  {folderError}
+                </Text>
+              )}
+              <Pressable
+                style={[styles.button, { marginTop: 16 }]}
+                onPress={createFolder}
+                disabled={folderBusy}
               >
-                {folderError}
-              </Text>
-            )}
-            <Pressable
-              style={[styles.button, { marginTop: 16 }]}
-              onPress={createFolder}
-              disabled={folderBusy}
-            >
-              <Text style={styles.buttonText}>
-                {folderBusy ? "Criando..." : "Criar pasta"}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.menuOption, { justifyContent: "center" }]}
-              onPress={() => { Keyboard.dismiss(); setCreatingFolder(false); }}
-              disabled={folderBusy}
-            >
-              <Text style={styles.buttonText}>Cancelar</Text>
-            </Pressable>
-          </ScrollView>
+                <Text style={styles.buttonText}>
+                  {folderBusy ? "Criando..." : "Criar pasta"}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.menuOption, { justifyContent: "center" }]}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setCreatingFolder(false);
+                }}
+                disabled={folderBusy}
+              >
+                <Text style={styles.buttonText}>Cancelar</Text>
+              </Pressable>
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -1355,7 +1442,19 @@ export default function FilesScreen({
         onRequestClose={closeMenu}
       >
         <KeyboardAvoidingView behavior="height" style={styles.overlay}>
-          <View style={[styles.alert, { maxHeight: "90%", flexShrink: 1 }]}>
+          <View
+            style={[
+              styles.alert,
+              { maxHeight: "90%", flexShrink: 1 },
+              confirmDelete
+                ? styles.deleteAlert
+                : renaming
+                  ? styles.renameAlert
+                  : selected?.folder
+                    ? styles.folderAlert
+                    : styles.optionsAlert,
+            ]}
+          >
             <ScrollView keyboardShouldPersistTaps="handled">
               <Text style={styles.alertTitle}>
                 {confirmDelete
@@ -1384,7 +1483,10 @@ export default function FilesScreen({
                   <Pressable
                     style={[
                       styles.button,
-                      { backgroundColor: isDark ? "#7F1D1D" : "#FECACA", marginTop: 20 },
+                      {
+                        backgroundColor: isDark ? "#7F1D1D" : "#FECACA",
+                        marginTop: 20,
+                      },
                     ]}
                     onPress={deleteSelected}
                   >
@@ -1433,7 +1535,11 @@ export default function FilesScreen({
                         if (item) void openItem(item);
                       }}
                     >
-                      <Ionicons name="open-outline" size={22} color={colors.accent} />
+                      <Ionicons
+                        name="open-outline"
+                        size={22}
+                        color={colors.accent}
+                      />
 
                       <Text style={styles.buttonText}>
                         {selected?.name.toLowerCase().endsWith(".apk")
@@ -1552,7 +1658,11 @@ export default function FilesScreen({
                     style={styles.menuOption}
                     onPress={() => setConfirmDelete(true)}
                   >
-                    <Ionicons name="trash-outline" size={22} color={isDark ? "#FCA5A5" : "#B91C1C"} />
+                    <Ionicons
+                      name="trash-outline"
+                      size={22}
+                      color={isDark ? "#FCA5A5" : "#B91C1C"}
+                    />
 
                     <Text style={styles.deleteText}>Excluir</Text>
                   </Pressable>
@@ -1574,57 +1684,190 @@ export default function FilesScreen({
         visible={transferTarget !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => { if (!transferBusy) { Keyboard.dismiss(); if (transferCreating) setTransferCreating(false); else setTransferTarget(null); } }}
+        onRequestClose={() => {
+          if (!transferBusy) {
+            Keyboard.dismiss();
+            if (transferCreating) setTransferCreating(false);
+            else setTransferTarget(null);
+          }
+        }}
       >
         <KeyboardAvoidingView behavior="height" style={styles.overlay}>
           <View style={[styles.alert, { maxHeight: "95%", flexShrink: 1 }]}>
-            {transferCreating && <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }}>
-              <Text style={styles.alertTitle}>Criar nova pasta</Text>
-              <Text style={styles.emptyText} numberOfLines={2}>{transferPath.map((folder) => folder.name).join(" / ")}</Text>
-              <TextInput style={[styles.input, { marginTop: 12 }]} value={transferName} onChangeText={(value) => { setTransferName(value); setTransferError(""); }} placeholder="Nome da pasta" placeholderTextColor={colors.secondaryText} editable={!transferBusy} autoCorrect={false} autoFocus returnKeyType="done" onSubmitEditing={() => void createTransferFolder()} maxLength={120} />
-              {!!transferError && <Text style={[styles.emptyText, { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
-              <Pressable style={[styles.button, { marginTop: 12 }]} disabled={transferBusy} onPress={() => void createTransferFolder()}><Text style={styles.buttonText}>{transferBusy ? "Criando..." : "Criar pasta"}</Text></Pressable>
-              <Pressable style={[styles.menuOption, { justifyContent: "center" }]} disabled={transferBusy} onPress={() => { Keyboard.dismiss(); setTransferCreating(false); setTransferError(""); }}><Text style={styles.buttonText}>Cancelar nova pasta</Text></Pressable>
-            </ScrollView>}
-            {!transferCreating && <>
-            <Text style={styles.alertTitle}>{transferTarget?.move ? "Mover arquivo" : "Copiar arquivo"}</Text>
-            <Text style={styles.emptyText} numberOfLines={2}>{transferTarget?.item.name}</Text>
-            <Text style={[styles.emptyText, { marginTop: 10 }]} numberOfLines={3}>
-              {transferPath.length ? transferPath.map((folder) => folder.name).join(" / ") : "Escolher armazenamento"}
-            </Text>
-            {!transferCreating && transferPath.length > 0 && (
-              <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => void browseTransfer(transferPath.slice(0, -1))}>
-                <Ionicons name="arrow-back" size={22} color={colors.accent} />
-                <Text style={styles.buttonText}>Voltar</Text>
-              </Pressable>
-            )}
-            {!transferCreating && (transferBusy ? <ActivityIndicator color={colors.accent} style={{ margin: 18 }} /> : (
-              <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled">
-                {transferFolders.map((folder) => (
-                  <Pressable key={folder.uri} style={styles.menuOption} onPress={() => void browseTransfer([...transferPath, folder])}>
-                    <Ionicons name="folder-outline" size={22} color={colors.accent} />
-                    <Text style={[styles.buttonText, { flex: 1 }]}>{folder.name}</Text>
-                  </Pressable>
-                ))}
-                {!transferFolders.length && <Text style={styles.emptyText}>Nenhuma pasta disponível.</Text>}
-              </ScrollView>
-            ))}
-            {!!transferError && <Text style={[styles.emptyText, { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 8 }]}>{transferError}</Text>}
-            {transferPath.length > 0 && (
-              <>
-                <Pressable style={styles.menuOption} disabled={transferBusy} onPress={() => { setTransferName(""); setTransferError(""); setTransferCreating(true); }}>
-                  <Ionicons name="add-circle-outline" size={22} color={colors.accent} />
-                  <Text style={styles.buttonText}>Criar nova pasta</Text>
+            {transferCreating && (
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                style={{ flexGrow: 0, flexShrink: 1 }}
+                contentContainerStyle={{ paddingBottom: 4 }}
+              >
+                <Text style={styles.alertTitle}>Criar nova pasta</Text>
+                <Text style={styles.emptyText} numberOfLines={2}>
+                  {transferPath.map((folder) => folder.name).join(" / ")}
+                </Text>
+                <TextInput
+                  style={[styles.input, { marginTop: 12 }]}
+                  value={transferName}
+                  onChangeText={(value) => {
+                    setTransferName(value);
+                    setTransferError("");
+                  }}
+                  placeholder="Nome da pasta"
+                  placeholderTextColor={colors.secondaryText}
+                  editable={!transferBusy}
+                  autoCorrect={false}
+                  autoFocus
+                  returnKeyType="done"
+                  onSubmitEditing={() => void createTransferFolder()}
+                  maxLength={120}
+                />
+                {!!transferError && (
+                  <Text
+                    style={[
+                      styles.emptyText,
+                      { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 8 },
+                    ]}
+                  >
+                    {transferError}
+                  </Text>
+                )}
+                <Pressable
+                  style={[styles.button, { marginTop: 12 }]}
+                  disabled={transferBusy}
+                  onPress={() => void createTransferFolder()}
+                >
+                  <Text style={styles.buttonText}>
+                    {transferBusy ? "Criando..." : "Criar pasta"}
+                  </Text>
                 </Pressable>
-                <Pressable style={[styles.button, transferBusy && { opacity: 0.5 }]} disabled={transferBusy} onPress={() => void confirmTransfer()}>
-                  <Text style={styles.buttonText}>{transferTarget?.move ? "Mover aqui" : "Copiar aqui"}</Text>
+                <Pressable
+                  style={[styles.menuOption, { justifyContent: "center" }]}
+                  disabled={transferBusy}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setTransferCreating(false);
+                    setTransferError("");
+                  }}
+                >
+                  <Text style={styles.buttonText}>Cancelar nova pasta</Text>
+                </Pressable>
+              </ScrollView>
+            )}
+            {!transferCreating && (
+              <>
+                <Text style={styles.alertTitle}>
+                  {transferTarget?.move ? "Mover arquivo" : "Copiar arquivo"}
+                </Text>
+                <Text style={styles.emptyText} numberOfLines={2}>
+                  {transferTarget?.item.name}
+                </Text>
+                <Text
+                  style={[styles.emptyText, { marginTop: 10 }]}
+                  numberOfLines={3}
+                >
+                  {transferPath.length
+                    ? transferPath.map((folder) => folder.name).join(" / ")
+                    : "Escolher armazenamento"}
+                </Text>
+                {!transferCreating && transferPath.length > 0 && (
+                  <Pressable
+                    style={styles.menuOption}
+                    disabled={transferBusy}
+                    onPress={() =>
+                      void browseTransfer(transferPath.slice(0, -1))
+                    }
+                  >
+                    <Ionicons
+                      name="arrow-back"
+                      size={22}
+                      color={colors.accent}
+                    />
+                    <Text style={styles.buttonText}>Voltar</Text>
+                  </Pressable>
+                )}
+                {!transferCreating &&
+                  (transferBusy ? (
+                    <ActivityIndicator
+                      color={colors.accent}
+                      style={{ margin: 18 }}
+                    />
+                  ) : (
+                    <ScrollView
+                      style={{ flexGrow: 0, flexShrink: 1 }}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {transferFolders.map((folder) => (
+                        <Pressable
+                          key={folder.uri}
+                          style={styles.menuOption}
+                          onPress={() =>
+                            void browseTransfer([...transferPath, folder])
+                          }
+                        >
+                          <Ionicons
+                            name="folder-outline"
+                            size={22}
+                            color={colors.accent}
+                          />
+                          <Text style={[styles.buttonText, { flex: 1 }]}>
+                            {folder.name}
+                          </Text>
+                        </Pressable>
+                      ))}
+                      {!transferFolders.length && (
+                        <Text style={styles.emptyText}>
+                          Nenhuma pasta disponível.
+                        </Text>
+                      )}
+                    </ScrollView>
+                  ))}
+                {!!transferError && (
+                  <Text
+                    style={[
+                      styles.emptyText,
+                      { color: isDark ? "#FCA5A5" : "#B91C1C", marginTop: 8 },
+                    ]}
+                  >
+                    {transferError}
+                  </Text>
+                )}
+                {transferPath.length > 0 && (
+                  <>
+                    <Pressable
+                      style={styles.menuOption}
+                      disabled={transferBusy}
+                      onPress={() => {
+                        setTransferName("");
+                        setTransferError("");
+                        setTransferCreating(true);
+                      }}
+                    >
+                      <Ionicons
+                        name="add-circle-outline"
+                        size={22}
+                        color={colors.accent}
+                      />
+                      <Text style={styles.buttonText}>Criar nova pasta</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[styles.button, transferBusy && { opacity: 0.5 }]}
+                      disabled={transferBusy}
+                      onPress={() => void confirmTransfer()}
+                    >
+                      <Text style={styles.buttonText}>
+                        {transferTarget?.move ? "Mover aqui" : "Copiar aqui"}
+                      </Text>
+                    </Pressable>
+                  </>
+                )}
+                <Pressable
+                  style={[styles.menuOption, { justifyContent: "center" }]}
+                  disabled={transferBusy}
+                  onPress={() => setTransferTarget(null)}
+                >
+                  <Text style={styles.buttonText}>Cancelar</Text>
                 </Pressable>
               </>
             )}
-            <Pressable style={[styles.menuOption, { justifyContent: "center" }]} disabled={transferBusy} onPress={() => setTransferTarget(null)}>
-              <Text style={styles.buttonText}>Cancelar</Text>
-            </Pressable>
-            </>}
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -1659,7 +1902,11 @@ export default function FilesScreen({
                     void browseZip(zipTarget, [...zipPath, folder.uri])
                   }
                 >
-                  <Ionicons name="folder-outline" size={22} color={colors.accent} />
+                  <Ionicons
+                    name="folder-outline"
+                    size={22}
+                    color={colors.accent}
+                  />
                   <Text style={[styles.buttonText, { flex: 1 }]}>
                     {folder.name}
                   </Text>
@@ -1748,230 +1995,253 @@ export default function FilesScreen({
 const createStyles = (
   colors: ReturnType<typeof useArchiveTheme>["colors"],
   isDark: boolean,
-) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "transparent",
-    paddingBottom: 70,
-  },
-  header: {
-    paddingTop: 210,
-    paddingHorizontal: 20,
-    paddingBottom: 18,
-    alignItems: "center",
-  },
-  title: {
-    color: colors.text,
-    fontFamily: "Poppins_600SemiBold",
-    fontSize: 25,
-  },
-  subtitle: {
-    color: colors.secondaryText,
-    fontFamily: "Poppins_400Regular",
-    fontSize: 14,
-    marginTop: 5,
-  },
-  equalButton: {
-    flex: 1,
-    minWidth: 110,
-    minHeight: 48,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    gap: 5,
-  },
-  storageButton: {
-    flex: 1,
-    minWidth: 0,
-    height: 48,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  compactButton: {
-    width: 44,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  toolbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    gap: 12,
-  },
-  screenButton: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-  screenButtonText: {
-    color: colors.text,
-    fontFamily: "Poppins_500Medium",
-    fontSize: 14,
-  },
-  screenEmptyText: {
-    color: colors.secondaryText,
-    fontFamily: "Poppins_400Regular",
-    fontSize: 14,
-    lineHeight: 23,
-    textAlign: "center",
-  },
-  button: {
-    backgroundColor: colors.iconBox,
-    borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-  buttonText: {
-    color: colors.modalText,
-    fontFamily: "Poppins_500Medium",
-    fontSize: 14,
-  },
-  back: {
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  pathArea: {
-    paddingHorizontal: 20,
-    marginTop: 14,
-  },
-  path: {
-    color: colors.secondaryText,
-    fontFamily: "Poppins_400Regular",
-    fontSize: 12,
-    marginBottom: 0,
-  },
-  input: {
-    backgroundColor: colors.iconBox,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: colors.modalText,
-    fontFamily: "Poppins_400Regular",
-    fontSize: 14,
-  },
-  scroll: { flex: 1 },
-  list: {
-    paddingHorizontal: 20,
-    paddingTop: 47,
-    paddingBottom: 10,
-    gap: 10,
-  },
-  row: {
-    width: "100%",
-    height: 65,
-    flexDirection: "row",
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 18,
-    paddingHorizontal: 10,
-    alignItems: "center",
-  },
-  fileIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: colors.iconBox,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  fileName: {
-    flex: 1,
-    minWidth: 0,
-    color: colors.text,
-    fontFamily: "Poppins_400Regular",
-    fontSize: 14,
-    textAlign: "left",
-  },
-  empty: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 24,
-    borderRadius: 18,
-    alignItems: "center",
-    gap: 15,
-  },
-  emptyText: {
-    color: colors.secondaryText,
-    fontFamily: "Poppins_400Regular",
-    fontSize: 14,
-    lineHeight: 23,
-    textAlign: "center",
-  },
-  overlay: {
-    flex: 1,
-    backgroundColor: isDark ? "rgba(0,0,0,0.40)" : "rgba(15,40,65,0.25)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-  },
-  alert: {
-    width: "100%",
-    maxWidth: 340,
-    backgroundColor: colors.modal,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 20,
-    padding: 24,
-  },
-  alertTitle: {
-    color: colors.modalText,
-    fontFamily: "Poppins_600SemiBold",
-    fontSize: 20,
-    marginBottom: 12,
-    textAlign: "center",
-  },
-  itemContent: {
-    flex: 1,
-    minWidth: 0,
-    height: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  moreButton: {
-    width: 36,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  menuOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 15,
-    paddingHorizontal: 10,
-  },
-  deleteText: {
-    color: isDark ? "#FCA5A5" : "#B91C1C",
-    fontFamily: "Poppins_500Medium",
-    fontSize: 14,
-  },
-});
+) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: "transparent",
+      paddingBottom: 70,
+    },
+    header: {
+      paddingTop: 210,
+      paddingHorizontal: 20,
+      paddingBottom: 18,
+      alignItems: "center",
+    },
+    title: {
+      color: colors.text,
+      fontFamily: "Poppins_600SemiBold",
+      fontSize: 25,
+    },
+    subtitle: {
+      color: colors.secondaryText,
+      fontFamily: "Poppins_400Regular",
+      fontSize: 14,
+      marginTop: 5,
+    },
+    equalButton: {
+      flex: 1,
+      minWidth: 110,
+      minHeight: 48,
+      paddingHorizontal: 8,
+      paddingVertical: 8,
+      gap: 5,
+    },
+    storageButton: {
+      flex: 1,
+      minWidth: 0,
+      height: 48,
+      paddingHorizontal: 8,
+      borderRadius: 12,
+      backgroundColor: colors.card,
+      borderWidth: isDark ? 0 : 1.5,
+      borderColor: isDark ? "transparent" : "#6595B8",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    compactButton: {
+      width: 44,
+      height: 48,
+      borderRadius: 12,
+      backgroundColor: colors.card,
+      borderWidth: isDark ? 0 : 1.5,
+      borderColor: isDark ? "transparent" : "#6595B8",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    toolbar: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 20,
+      gap: 12,
+    },
+    screenButton: {
+      backgroundColor: colors.card,
+      borderWidth: isDark ? 0 : 1.5,
+      borderColor: isDark ? "transparent" : "#6595B8",
+      borderRadius: 12,
+      paddingHorizontal: 18,
+      paddingVertical: 13,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+    },
+    screenButtonText: {
+      color: colors.text,
+      fontFamily: "Poppins_500Medium",
+      fontSize: 14,
+    },
+    screenEmptyText: {
+      color: colors.secondaryText,
+      fontFamily: "Poppins_400Regular",
+      fontSize: 14,
+      lineHeight: 23,
+      textAlign: "center",
+    },
+    button: {
+      backgroundColor: colors.iconBox,
+      borderRadius: 12,
+      paddingHorizontal: 18,
+      paddingVertical: 13,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+    },
+    buttonText: {
+      color: colors.modalText,
+      fontFamily: "Poppins_500Medium",
+      fontSize: 14,
+    },
+    back: {
+      padding: 12,
+      borderRadius: 12,
+      backgroundColor: colors.card,
+      borderWidth: isDark ? 0 : 1.5,
+      borderColor: isDark ? "transparent" : "#6595B8",
+    },
+    pathArea: {
+      paddingHorizontal: 20,
+      marginTop: 14,
+    },
+    path: {
+      color: colors.secondaryText,
+      fontFamily: "Poppins_400Regular",
+      fontSize: 12,
+      marginBottom: 0,
+    },
+    input: {
+      backgroundColor: colors.iconBox,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      color: colors.modalText,
+      fontFamily: "Poppins_400Regular",
+      fontSize: 14,
+    },
+    scroll: { flex: 1 },
+    list: {
+      paddingHorizontal: 20,
+      paddingTop: 38,
+      paddingBottom: 10,
+      gap: 10,
+    },
+    row: {
+      width: "100%",
+      height: 65,
+      flexDirection: "row",
+      backgroundColor: colors.card,
+      borderWidth: isDark ? 1 : 1.5,
+      borderColor: isDark ? colors.border : "#6595B8",
+      borderRadius: 18,
+      paddingHorizontal: 10,
+      alignItems: "center",
+    },
+    fileIconBox: {
+      width: 42,
+      height: 42,
+      borderRadius: 12,
+      backgroundColor: colors.iconBox,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    fileName: {
+      flex: 1,
+      minWidth: 0,
+      color: colors.text,
+      fontFamily: "Poppins_400Regular",
+      fontSize: 14,
+      textAlign: "left",
+    },
+    empty: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 24,
+      borderRadius: 18,
+      alignItems: "center",
+      gap: 15,
+    },
+    emptyText: {
+      color: colors.secondaryText,
+      fontFamily: "Poppins_400Regular",
+      fontSize: 14,
+      lineHeight: 23,
+      textAlign: "center",
+    },
+    overlay: {
+      flex: 1,
+      backgroundColor: isDark ? "rgba(0,0,0,0.40)" : "rgba(15,40,65,0.25)",
+      justifyContent: "center",
+      alignItems: "center",
+      padding: 20,
+    },
+    alert: {
+      width: "100%",
+      maxWidth: 400,
+      backgroundColor: colors.modal,
+      borderRadius: 18,
+      borderWidth: isDark ? 1 : 1.5,
+      borderColor: isDark ? colors.border : "#6595B8",
+      padding: 24,
+    },
+    alertTitle: {
+      color: colors.modalText,
+      fontFamily: "Poppins_600SemiBold",
+      fontSize: 20,
+      marginBottom: 12,
+      textAlign: "center",
+    },
+    itemContent: {
+      flex: 1,
+      minWidth: 0,
+      height: "100%",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    moreButton: {
+      width: 36,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    menuOption: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 15,
+      paddingHorizontal: 10,
+    },
+    deleteText: {
+      color: isDark ? "#FCA5A5" : "#B91C1C",
+      fontFamily: "Poppins_500Medium",
+      fontSize: 14,
+    },
+    deleteAlert: {
+      marginTop: 80,
+      padding: 16,
+    },
+
+    optionsAlert: {
+      marginTop: 217,
+      padding: 5,
+    },
+
+    renameAlert: {
+      marginTop: 0,
+      padding: 16,
+    },
+    folderAlert: {
+      marginTop: -5,
+      padding: 10,
+    },
+    markedAlert: {
+      marginTop: -2,
+      padding: 12,
+    },
+  });
