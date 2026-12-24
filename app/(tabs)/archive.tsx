@@ -2305,8 +2305,8 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Selecionar armazenamento
   volume: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 255,
+      padding: 19,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -2324,14 +2324,14 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Opções da pasta — Criar pasta
   folderMenu: {
     card: {
-      marginTop: 113,
-      padding: 8,
+      marginTop: 193,
+      padding: 25,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 8,
+      paddingVertical: 18,
       paddingHorizontal: 10,
     },
     button: {
@@ -2381,8 +2381,8 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Excluir arquivo
   deleteFile: {
     card: {
-      marginTop: 140,
-      padding: 10,
+      marginTop: 235,
+      padding: 4,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -2400,7 +2400,7 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Renomear
   rename: {
     card: {
-      marginTop: 0,
+      marginTop: 190,
       padding: 16,
       width: "100%",
       maxWidth: 400,
@@ -2438,7 +2438,7 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Opções de um arquivo
   file: {
     card: {
-      marginTop: 350,
+      marginTop: 335,
       padding: 5,
       width: "100%",
       maxWidth: 400,
@@ -2495,8 +2495,8 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Copiar arquivo
   copy: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 185,
+      padding: 4,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -2514,8 +2514,8 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Mover arquivo
   move: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 185,
+      padding: 4,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -3107,8 +3107,8 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Opções da pasta — Criar pasta
   folderMenu: {
     card: {
-      marginTop: 82,
-      padding: 8,
+      marginTop: 193,
+      padding: 30,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -3145,14 +3145,14 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Excluir pasta
   deleteFolder: {
     card: {
-      marginTop: 140,
-      padding: 10,
+      marginTop: 260,
+      padding: 28,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 20,
+      paddingVertical: 11,
       paddingHorizontal: 10,
     },
     button: {
@@ -3164,18 +3164,18 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Excluir arquivo
   deleteFile: {
     card: {
-      marginTop: 140,
-      padding: 10,
+      marginTop: 268,
+      padding: 25,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
-      paddingHorizontal: 10,
+      paddingVertical: 14,
+      paddingHorizontal: 14,
     },
     button: {
-      paddingVertical: 13,
+      paddingVertical: 10,
       paddingHorizontal: 18,
     },
   },
@@ -3183,8 +3183,8 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Renomear
   rename: {
     card: {
-      marginTop: 0,
-      padding: 16,
+      marginTop: 230,
+      padding: 2,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -3202,14 +3202,14 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Opções de uma pasta
   folder: {
     card: {
-      marginTop: -5,
-      padding: 10,
+      marginTop: 197,
+      padding: 0,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 10,
       paddingHorizontal: 10,
     },
     button: {
@@ -3240,14 +3240,14 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Opções de arquivo ZIP
   zip: {
     card: {
-      marginTop: 217,
-      padding: 5,
+      marginTop: 210,
+      padding: 8,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 11,
       paddingHorizontal: 10,
     },
     button: {
@@ -3259,14 +3259,14 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Opções de arquivo APK
   apk: {
     card: {
-      marginTop: 217,
-      padding: 5,
+      marginTop: 338,
+      padding: 7,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 7.5,
       paddingHorizontal: 10,
     },
     button: {
@@ -3278,8 +3278,8 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Copiar arquivo
   copy: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 195,
+      padding: 4,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -3297,8 +3297,8 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Mover arquivo
   move: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 195,
+      padding: 4,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -3354,8 +3354,8 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Destino da extração ZIP
   zipDestination: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 195,
+      padding: 31,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -3753,8 +3753,8 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Arquivos extraídos com sucesso
   extractSuccess: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 195,
+      padding: 40,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -3772,8 +3772,8 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Erro ao extrair arquivos
   extractError: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 265,
+      padding: 21,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
