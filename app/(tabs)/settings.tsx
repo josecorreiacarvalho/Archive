@@ -627,7 +627,7 @@ const createStyles = (colors: ReturnType<typeof useArchiveTheme>["colors"], isDa
     borderRadius: 18,
     padding: 18,
     marginTop: 138,
-    gap: 9,
+    gap: 5,
     alignItems: "center",
   },
 

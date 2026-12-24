@@ -24,6 +24,7 @@ import ArchiveStorage, {
 
 import { useArchiveTheme } from "../../lib/theme";
 import { storageState } from "../../lib/storageRevision";
+import { archiveItemExists, recordArchiveRecent } from "../../lib/archiveHome";
 
 type Item = {
   uri: string;
@@ -60,17 +61,32 @@ async function createShareDirectory() {
   return directory;
 }
 
+function splitFileName(name: string) {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) {
+    return { baseName: name, extension: "" };
+  }
+
+  return {
+    baseName: name.slice(0, dot),
+    extension: name.slice(dot),
+  };
+}
+
 export default function FilesScreen({
   screenTitle = "Arquivos",
   screenSubtitle = "Explore suas pastas",
 }: FilesScreenProps) {
   const params = useLocalSearchParams<{
     category?: string | string[];
+    folderUri?: string | string[];
+    folderRequest?: string | string[];
   }>();
   const router = useRouter();
   const { colors, isDark } = useArchiveTheme();
   const styles = createStyles(colors, isDark);
-  const alertStyles = screenTitle === "Downloads" ? downloadsAlerts : arquivosAlerts;
+  const alertStyles =
+    screenTitle === "Downloads" ? downloadsAlerts : arquivosAlerts;
   const pickerRequest = ArchiveStorage?.getPickerRequest?.() ?? null;
 
   const pickerMode = pickerRequest !== null;
@@ -115,6 +131,15 @@ export default function FilesScreen({
     Object.prototype.hasOwnProperty.call(extensions, requestedCategory)
       ? requestedCategory
       : null;
+  const requestedFolder =
+    screenTitle === "Arquivos" && !activeCategory && !pickerMode
+      ? Array.isArray(params.folderUri)
+        ? params.folderUri[0]
+        : params.folderUri
+      : undefined;
+  const folderRequest = Array.isArray(params.folderRequest)
+    ? params.folderRequest[0]
+    : params.folderRequest;
   const [volumes, setVolumes] = useState<StorageVolume[]>([]);
   const [volumeMenu, setVolumeMenu] = useState(false);
   const [volumeBusy, setVolumeBusy] = useState(false);
@@ -176,17 +201,32 @@ export default function FilesScreen({
       { items: Item[]; paths: Directory[]; more: boolean; offset: number }
     >(),
   );
+  const volumeAlertKind: AlertKind =
+  volumes.some((volume) => volume.removable)
+    ? "volumeExternal"
+    : "volume";
   const selectedAlertKind: AlertKind = confirmDelete
-    ? selected?.folder ? "deleteFolder" : "deleteFile"
-    : renaming ? "rename"
-    : selected?.folder ? "folder"
-    : selected?.name.toLowerCase().endsWith(".zip") ? "zip"
-    : selected?.name.toLowerCase().endsWith(".apk") ? "apk" : "file";
+    ? selected?.folder
+      ? "deleteFolder"
+      : "deleteFile"
+    : renaming
+      ? "rename"
+      : selected?.folder
+        ? "folder"
+        : selected?.name.toLowerCase().endsWith(".zip")
+          ? "zip"
+          : selected?.name.toLowerCase().endsWith(".apk")
+            ? "apk"
+            : "file";
   const transferAlertKind: AlertKind = transferCreating
-    ? transferTarget?.move ? "moveCreateFolder" : "copyCreateFolder"
-    : transferTarget?.move ? "move" : "copy";
+    ? transferTarget?.move
+      ? "moveCreateFolder"
+      : "copyCreateFolder"
+    : transferTarget?.move
+      ? "move"
+      : "copy";
 
-  const currentKey = `${screenTitle}:${activeCategory ?? "all"}`;
+  const currentKey = `${screenTitle}:${activeCategory ?? "all"}:${requestedFolder ?? ""}:${requestedFolder ? (folderRequest ?? "") : ""}`;
   const categoryCacheKey = useCallback(
     (nextPath: Directory[]) =>
       activeCategory
@@ -212,7 +252,7 @@ export default function FilesScreen({
           0,
           200,
         );
-        data = page.items;
+        data = page.items.filter(archiveItemExists);
         more = page.hasMore;
         offset = page.nextOffset;
       } else {
@@ -261,7 +301,8 @@ export default function FilesScreen({
       }
       try {
         const info = await ArchiveStorage.getStorageInfo();
-        if (viewKey.current !== currentKey) {
+        const changedView = viewKey.current !== currentKey;
+        if (changedView) {
           pathRef.current = [];
 
           viewKey.current = currentKey;
@@ -281,7 +322,8 @@ export default function FilesScreen({
             setActiveVolume(null);
             pathRef.current = [];
             cache.current.clear();
-            showMessage("storageDisconnected",
+            showMessage(
+              "storageDisconnected",
               "O armazenamento foi desconectado. Voltando ao armazenamento interno.",
             );
           }
@@ -290,12 +332,59 @@ export default function FilesScreen({
           screenTitle === "Downloads"
             ? info.downloadsUri
             : (activeVolumeRef.current?.uri ?? info.rootUri);
-        const target = pathRef.current.length
+        let target = pathRef.current.length
           ? pathRef.current
           : [new Directory(initialUri)];
-        const saved = !force
-          ? cache.current.get(categoryCacheKey(target))
-          : undefined;
+
+        // Atalhos do Início: abrir a pasta no gerenciador, com o caminho completo.
+        if (changedView && requestedFolder) {
+          let connected: StorageVolume[] = [];
+          if (typeof ArchiveStorage.getVolumes === "function") {
+            try {
+              connected = await ArchiveStorage.getVolumes();
+              setVolumes(connected);
+            } catch {
+              // O armazenamento interno continua disponível.
+            }
+          }
+
+          const withoutSlash = (uri: string) => uri.replace(/\/+$/, "");
+          const destination = withoutSlash(requestedFolder);
+          const roots = [
+            ...connected.map((volume) => ({
+              uri: withoutSlash(volume.uri),
+              volume,
+            })),
+            { uri: withoutSlash(info.rootUri), volume: null },
+          ].sort((a, b) => b.uri.length - a.uri.length);
+          const root = roots.find(
+            (entry) =>
+              destination === entry.uri ||
+              destination.startsWith(entry.uri + "/"),
+          );
+
+          if (!root) {
+            throw new Error("Esta pasta não está mais disponível.");
+          }
+
+          const segments = destination
+            .slice(root.uri.length)
+            .split("/")
+            .filter(Boolean);
+          target = [new Directory(root.uri)];
+          let currentUri = root.uri;
+          for (const segment of segments) {
+            currentUri += "/" + segment;
+            target.push(new Directory(currentUri));
+          }
+          activeVolumeRef.current = root.volume;
+          setActiveVolume(root.volume);
+        }
+
+        const saved =
+          !force && !changedView
+            ? cache.current.get(categoryCacheKey(target))
+            : undefined;
         if (saved) {
           setItems(saved.items);
           setPath(saved.paths);
@@ -307,18 +396,28 @@ export default function FilesScreen({
         setBusy(true);
         await load(target);
       } catch (error) {
-        showMessage("refreshError", error instanceof Error ? error.message : String(error));
+        showMessage(
+          "refreshError",
+          error instanceof Error ? error.message : String(error),
+        );
       } finally {
         lock.current = false;
         setBusy(false);
       }
     },
-    [screenTitle, currentKey, categoryCacheKey, load, showMessage],
+    [
+      screenTitle,
+      currentKey,
+      requestedFolder,
+      categoryCacheKey,
+      load,
+      showMessage,
+    ],
   );
 
   useFocusEffect(
     useCallback(() => {
-      void refresh();
+      void refresh(true);
       const subscription = AppState.addEventListener("change", (state) => {
         // Returning from the permission screen is the only automatic resume refresh.
         if (state === "active" && permissionPending.current) {
@@ -336,7 +435,8 @@ export default function FilesScreen({
 
   function authorize() {
     if (!ArchiveStorage) {
-      showMessage("nativeUnavailable",
+      showMessage(
+        "nativeUnavailable",
         "Abra o APK de desenvolvimento do Archive, sem usar o Expo Go.",
       );
       return;
@@ -346,7 +446,10 @@ export default function FilesScreen({
       ArchiveStorage.requestAccess();
     } catch (error) {
       permissionPending.current = false;
-      showMessage("permissionError", error instanceof Error ? error.message : String(error));
+      showMessage(
+        "permissionError",
+        error instanceof Error ? error.message : String(error),
+      );
     }
   }
 
@@ -360,7 +463,8 @@ export default function FilesScreen({
   async function showVolumes() {
     if (!ArchiveStorage || lock.current || volumeBusy) return;
     if (typeof ArchiveStorage.getVolumes !== "function") {
-      showMessage("volumeUnavailable",
+      showMessage(
+        "volumeUnavailable",
         "Para mostrar pendrive e cartão de memória, instale o APK com a atualização de armazenamentos.",
       );
       return;
@@ -405,7 +509,9 @@ export default function FilesScreen({
       );
       const merged = [
         ...new Map(
-          [...items, ...page.items].map((item) => [item.uri, item]),
+          [...items, ...page.items]
+            .filter(archiveItemExists)
+            .map((item) => [item.uri, item]),
         ).values(),
       ];
       setItems(merged);
@@ -418,7 +524,10 @@ export default function FilesScreen({
         offset: page.nextOffset,
       });
     } catch (error) {
-      showMessage("loadMoreError", error instanceof Error ? error.message : String(error));
+      showMessage(
+        "loadMoreError",
+        error instanceof Error ? error.message : String(error),
+      );
     } finally {
       lock.current = false;
       setBusy(false);
@@ -426,7 +535,7 @@ export default function FilesScreen({
   }
 
   async function navigate(nextPath: Directory[]) {
-    if (lock.current) return;
+    if (lock.current) return false;
     lock.current = true;
     setBusy(true);
     try {
@@ -438,8 +547,10 @@ export default function FilesScreen({
         setHasMore(saved.more);
         pageOffset.current = saved.offset;
       } else await load(nextPath);
+      return true;
     } catch {
       showMessage("navigateError", "Não foi possível ler esta pasta.");
+      return false;
     } finally {
       lock.current = false;
       setBusy(false);
@@ -448,16 +559,21 @@ export default function FilesScreen({
   async function openItem(item: Item) {
     if (opening.current || lock.current || message !== null) return;
     if (item.folder) {
-      await navigate([...path, new Directory(item.uri)]);
+      const opened = await navigate([...path, new Directory(item.uri)]);
+      if (opened && !pickerMode) {
+        void recordArchiveRecent(item).catch(() => {});
+      }
       return;
     }
     const extension = item.name.split(".").pop()?.toLowerCase() ?? "";
     if (extension === "zip") {
       setSelected(item);
+      if (!pickerMode) void recordArchiveRecent(item).catch(() => {});
       return;
     }
     if (extensions.Fotos.includes(extension)) {
       setPhotoUri(item.uri);
+      if (!pickerMode) void recordArchiveRecent(item).catch(() => {});
       return;
     }
     opening.current = true;
@@ -467,13 +583,18 @@ export default function FilesScreen({
         throw new Error("Instale o APK atualizado para abrir os arquivos.");
       }
       const result = await ArchiveStorage.openFile(item.uri);
+      if (result === "opened" && !pickerMode) {
+        void recordArchiveRecent(item).catch(() => {});
+      }
       if (result === "install_permission_required") {
-        showMessage("installPermission",
+        showMessage(
+          "installPermission",
           "Ative ‘Permitir desta fonte’ para o Archive nas configurações que foram abertas. Depois volte e toque novamente no APK para instalar.",
         );
       }
     } catch (error) {
-      showMessage("openError",
+      showMessage(
+        "openError",
         "Não foi possível abrir o arquivo.\n\n" +
           (error instanceof Error ? error.message : String(error)),
       );
@@ -515,7 +636,8 @@ export default function FilesScreen({
       await load(path);
     } catch (error) {
       if (created)
-        showMessage("folderRefreshError",
+        showMessage(
+          "folderRefreshError",
           "Pasta criada, mas não foi possível atualizar a lista. Toque em Atualizar.",
         );
       else setFolderError(errorText(error));
@@ -541,7 +663,8 @@ export default function FilesScreen({
       }
       await ArchiveStorage.moveToTrash(item.uri);
     } catch (error) {
-      showMessage("deleteError",
+      showMessage(
+        "deleteError",
         "Não foi possível mover o item para a lixeira.\n\n" + errorText(error),
       );
     } finally {
@@ -551,7 +674,10 @@ export default function FilesScreen({
       try {
         await load(path);
       } catch {
-        showMessage("deleteRefreshError", "Não foi possível atualizar a lista. Toque em Atualizar.");
+        showMessage(
+          "deleteRefreshError",
+          "Não foi possível atualizar a lista. Toque em Atualizar.",
+        );
       } finally {
         lock.current = false;
         setBusy(false);
@@ -591,7 +717,8 @@ export default function FilesScreen({
       setBusy(false);
     }
     if (failures.length || refreshFailed) {
-      showMessage("markedError",
+      showMessage(
+        "markedError",
         [
           failures.length
             ? `Não foi possível mover ${failures.length} item(ns) para a lixeira: ${failures.join(", ")}.`
@@ -639,18 +766,23 @@ export default function FilesScreen({
   }
   async function renameSelected() {
     if (!selected || lock.current) return;
-    const name = newName.trim();
+    const baseName = newName.trim();
+    const { extension } = splitFileName(selected.name);
     if (
-      !name ||
-      name === "." ||
-      name === ".." ||
-      /[\\/<>:"|?*\u0000-\u001f]/.test(name)
+      !baseName ||
+      baseName === "." ||
+      baseName === ".." ||
+      /[\\/<>:"|?*\u0000-\u001f]/.test(baseName)
     ) {
       closeMenu();
-      showMessage("invalidName", "Nome inválido. Não use barras ou caracteres especiais.");
+      showMessage(
+        "invalidName",
+        "Nome inválido. Não use barras ou caracteres especiais.",
+      );
       return;
     }
     const item = selected;
+    const name = baseName + extension;
     closeMenu();
     if (name === item.name) return;
     lock.current = true;
@@ -1280,7 +1412,8 @@ export default function FilesScreen({
             </Text>
             <Pressable
               style={[
-                styles.button, alertStyles["marked"].button,
+                styles.button,
+                alertStyles["marked"].button,
                 {
                   backgroundColor: isDark ? "#7F1D1D" : "#FECACA",
                   marginTop: 20,
@@ -1291,7 +1424,11 @@ export default function FilesScreen({
               <Text style={styles.buttonText}>Mover para a lixeira</Text>
             </Pressable>
             <Pressable
-              style={[styles.menuOption, alertStyles["marked"].option, { justifyContent: "center" }]}
+              style={[
+                styles.menuOption,
+                alertStyles["marked"].option,
+                { justifyContent: "center" },
+              ]}
               onPress={() => setConfirmMarked(false)}
             >
               <Text style={styles.buttonText}>Cancelar</Text>
@@ -1307,14 +1444,14 @@ export default function FilesScreen({
       >
         <Pressable style={styles.overlay} onPress={() => setVolumeMenu(false)}>
           <Pressable
-            style={[styles.alert, alertStyles["volume"].card]}
+            style={[styles.alert, alertStyles[volumeAlertKind].card]}
             onPress={(event) => event.stopPropagation()}
           >
             <Text style={styles.alertTitle}>Armazenamentos</Text>
             {volumes.map((volume) => (
               <Pressable
                 key={volume.uri}
-                style={[styles.menuOption, alertStyles["volume"].option]}
+                style={[styles.menuOption, alertStyles[volumeAlertKind].option]}
                 onPress={() => chooseVolume(volume)}
               >
                 <Ionicons
@@ -1337,7 +1474,7 @@ export default function FilesScreen({
               Android. Conectou agora? Feche e abra esta lista novamente.
             </Text>
             <Pressable
-              style={[styles.menuOption, alertStyles["volume"].option]}
+              style={[styles.menuOption, alertStyles[volumeAlertKind].option]}
               onPress={() => setVolumeMenu(false)}
             >
               <Text style={styles.buttonText}>Fechar</Text>
@@ -1391,7 +1528,13 @@ export default function FilesScreen({
         }}
       >
         <KeyboardAvoidingView behavior="height" style={styles.overlay}>
-          <View style={[styles.alert, alertStyles["createFolder"].card, { maxHeight: "95%", flexShrink: 1 }]}>
+          <View
+            style={[
+              styles.alert,
+              alertStyles["createFolder"].card,
+              { maxHeight: "95%", flexShrink: 1 },
+            ]}
+          >
             <ScrollView
               keyboardShouldPersistTaps="handled"
               style={{ flexGrow: 0, flexShrink: 1 }}
@@ -1426,7 +1569,11 @@ export default function FilesScreen({
                 </Text>
               )}
               <Pressable
-                style={[styles.button, alertStyles["createFolder"].button, { marginTop: 16 }]}
+                style={[
+                  styles.button,
+                  alertStyles["createFolder"].button,
+                  { marginTop: 16 },
+                ]}
                 onPress={createFolder}
                 disabled={folderBusy}
               >
@@ -1435,7 +1582,11 @@ export default function FilesScreen({
                 </Text>
               </Pressable>
               <Pressable
-                style={[styles.menuOption, alertStyles["createFolder"].option, { justifyContent: "center" }]}
+                style={[
+                  styles.menuOption,
+                  alertStyles["createFolder"].option,
+                  { justifyContent: "center" },
+                ]}
                 onPress={() => {
                   Keyboard.dismiss();
                   setCreatingFolder(false);
@@ -1462,7 +1613,12 @@ export default function FilesScreen({
               alertStyles[selectedAlertKind].card,
             ]}
           >
-            <ScrollView keyboardShouldPersistTaps="handled">
+            <ScrollView
+              key={renaming ? "rename" : "options"}
+              keyboardShouldPersistTaps="handled"
+              scrollEnabled={!renaming}
+              showsVerticalScrollIndicator={false}
+            >
               <Text style={styles.alertTitle}>
                 {confirmDelete
                   ? selected?.folder
@@ -1475,7 +1631,13 @@ export default function FilesScreen({
                       : "Opções do arquivo"}
               </Text>
 
-              <Text style={styles.emptyText} numberOfLines={3}>
+              <Text
+                style={styles.emptyText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+                ellipsizeMode="middle"
+              >
                 {selected?.name}
               </Text>
 
@@ -1489,7 +1651,8 @@ export default function FilesScreen({
 
                   <Pressable
                     style={[
-                      styles.button, alertStyles[selectedAlertKind].button,
+                      styles.button,
+                      alertStyles[selectedAlertKind].button,
                       {
                         backgroundColor: isDark ? "#7F1D1D" : "#FECACA",
                         marginTop: 20,
@@ -1509,6 +1672,7 @@ export default function FilesScreen({
                     autoCapitalize="none"
                     autoCorrect={false}
                     autoFocus
+                    selectTextOnFocus
                     returnKeyType="done"
                     onSubmitEditing={() => void renameSelected()}
                     accessibilityLabel="Novo nome do arquivo"
@@ -1517,11 +1681,17 @@ export default function FilesScreen({
                   <Text
                     style={[styles.emptyText, { fontSize: 12, marginTop: 8 }]}
                   >
-                    Mantenha a extensão do arquivo, como .jpg ou .pdf.
+                    {splitFileName(selected?.name ?? "").extension
+                      ? `Extensão preservada: ${splitFileName(selected?.name ?? "").extension}`
+                      : "Arquivo sem extensão."}
                   </Text>
 
                   <Pressable
-                    style={[styles.button, alertStyles[selectedAlertKind].button, { marginTop: 16 }]}
+                    style={[
+                      styles.button,
+                      alertStyles[selectedAlertKind].button,
+                      { marginTop: 16 },
+                    ]}
                     onPress={renameSelected}
                   >
                     <Text style={styles.buttonText}>Salvar nome</Text>
@@ -1535,7 +1705,11 @@ export default function FilesScreen({
                     selected.name.toLowerCase().endsWith(".zip")
                   ) && (
                     <Pressable
-                      style={[styles.menuOption, alertStyles[selectedAlertKind].option, { marginTop: 12 }]}
+                      style={[
+                        styles.menuOption,
+                        alertStyles[selectedAlertKind].option,
+                        { marginTop: 12 },
+                      ]}
                       onPress={() => {
                         const item = selected;
                         closeMenu();
@@ -1561,7 +1735,10 @@ export default function FilesScreen({
                     selected.name.toLowerCase().endsWith(".zip") && (
                       <>
                         <Pressable
-                          style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
+                          style={[
+                            styles.menuOption,
+                            alertStyles[selectedAlertKind].option,
+                          ]}
                           onPress={() => void extractZip(selected, null, false)}
                         >
                           <Ionicons
@@ -1572,7 +1749,10 @@ export default function FilesScreen({
                           <Text style={styles.buttonText}>Extrair aqui</Text>
                         </Pressable>
                         <Pressable
-                          style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
+                          style={[
+                            styles.menuOption,
+                            alertStyles[selectedAlertKind].option,
+                          ]}
                           onPress={() => void extractZip(selected, null, true)}
                         >
                           <Ionicons
@@ -1585,7 +1765,10 @@ export default function FilesScreen({
                           </Text>
                         </Pressable>
                         <Pressable
-                          style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
+                          style={[
+                            styles.menuOption,
+                            alertStyles[selectedAlertKind].option,
+                          ]}
                           onPress={() => void browseZip(selected, [])}
                         >
                           <Ionicons
@@ -1602,7 +1785,10 @@ export default function FilesScreen({
                   {!selected?.folder && (
                     <>
                       <Pressable
-                        style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
+                        style={[
+                          styles.menuOption,
+                          alertStyles[selectedAlertKind].option,
+                        ]}
                         onPress={() => transferSelected(false)}
                       >
                         <Ionicons
@@ -1617,7 +1803,10 @@ export default function FilesScreen({
                       </Pressable>
 
                       <Pressable
-                        style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
+                        style={[
+                          styles.menuOption,
+                          alertStyles[selectedAlertKind].option,
+                        ]}
                         onPress={() => transferSelected(true)}
                       >
                         <Ionicons
@@ -1632,9 +1821,14 @@ export default function FilesScreen({
                       </Pressable>
 
                       <Pressable
-                        style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
+                        style={[
+                          styles.menuOption,
+                          alertStyles[selectedAlertKind].option,
+                        ]}
                         onPress={() => {
-                          setNewName(selected?.name ?? "");
+                          setNewName(
+                            splitFileName(selected?.name ?? "").baseName,
+                          );
                           setRenaming(true);
                         }}
                       >
@@ -1648,7 +1842,10 @@ export default function FilesScreen({
                       </Pressable>
 
                       <Pressable
-                        style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
+                        style={[
+                          styles.menuOption,
+                          alertStyles[selectedAlertKind].option,
+                        ]}
                         onPress={shareSelected}
                       >
                         <Ionicons
@@ -1662,7 +1859,10 @@ export default function FilesScreen({
                     </>
                   )}
                   <Pressable
-                    style={[styles.menuOption, alertStyles[selectedAlertKind].option]}
+                    style={[
+                      styles.menuOption,
+                      alertStyles[selectedAlertKind].option,
+                    ]}
                     onPress={() => setConfirmDelete(true)}
                   >
                     <Ionicons
@@ -1677,7 +1877,11 @@ export default function FilesScreen({
               )}
 
               <Pressable
-                style={[styles.menuOption, alertStyles[selectedAlertKind].option, { justifyContent: "center" }]}
+                style={[
+                  styles.menuOption,
+                  alertStyles[selectedAlertKind].option,
+                  { justifyContent: "center" },
+                ]}
                 onPress={closeMenu}
               >
                 <Text style={styles.buttonText}>Cancelar</Text>
@@ -1700,7 +1904,13 @@ export default function FilesScreen({
         }}
       >
         <KeyboardAvoidingView behavior="height" style={styles.overlay}>
-          <View style={[styles.alert, alertStyles[transferAlertKind].card, { maxHeight: "95%", flexShrink: 1 }]}>
+          <View
+            style={[
+              styles.alert,
+              alertStyles[transferAlertKind].card,
+              { maxHeight: "95%", flexShrink: 1 },
+            ]}
+          >
             {transferCreating && (
               <ScrollView
                 keyboardShouldPersistTaps="handled"
@@ -1738,7 +1948,11 @@ export default function FilesScreen({
                   </Text>
                 )}
                 <Pressable
-                  style={[styles.button, alertStyles[transferAlertKind].button, { marginTop: 12 }]}
+                  style={[
+                    styles.button,
+                    alertStyles[transferAlertKind].button,
+                    { marginTop: 12 },
+                  ]}
                   disabled={transferBusy}
                   onPress={() => void createTransferFolder()}
                 >
@@ -1747,7 +1961,11 @@ export default function FilesScreen({
                   </Text>
                 </Pressable>
                 <Pressable
-                  style={[styles.menuOption, alertStyles[transferAlertKind].option, { justifyContent: "center" }]}
+                  style={[
+                    styles.menuOption,
+                    alertStyles[transferAlertKind].option,
+                    { justifyContent: "center" },
+                  ]}
                   disabled={transferBusy}
                   onPress={() => {
                     Keyboard.dismiss();
@@ -1777,7 +1995,10 @@ export default function FilesScreen({
                 </Text>
                 {!transferCreating && transferPath.length > 0 && (
                   <Pressable
-                    style={[styles.menuOption, alertStyles[transferAlertKind].option]}
+                    style={[
+                      styles.menuOption,
+                      alertStyles[transferAlertKind].option,
+                    ]}
                     disabled={transferBusy}
                     onPress={() =>
                       void browseTransfer(transferPath.slice(0, -1))
@@ -1805,7 +2026,10 @@ export default function FilesScreen({
                       {transferFolders.map((folder) => (
                         <Pressable
                           key={folder.uri}
-                          style={[styles.menuOption, alertStyles[transferAlertKind].option]}
+                          style={[
+                            styles.menuOption,
+                            alertStyles[transferAlertKind].option,
+                          ]}
                           onPress={() =>
                             void browseTransfer([...transferPath, folder])
                           }
@@ -1840,7 +2064,10 @@ export default function FilesScreen({
                 {transferPath.length > 0 && (
                   <>
                     <Pressable
-                      style={[styles.menuOption, alertStyles[transferAlertKind].option]}
+                      style={[
+                        styles.menuOption,
+                        alertStyles[transferAlertKind].option,
+                      ]}
                       disabled={transferBusy}
                       onPress={() => {
                         setTransferName("");
@@ -1856,7 +2083,11 @@ export default function FilesScreen({
                       <Text style={styles.buttonText}>Criar nova pasta</Text>
                     </Pressable>
                     <Pressable
-                      style={[styles.button, alertStyles[transferAlertKind].button, transferBusy && { opacity: 0.5 }]}
+                      style={[
+                        styles.button,
+                        alertStyles[transferAlertKind].button,
+                        transferBusy && { opacity: 0.5 },
+                      ]}
                       disabled={transferBusy}
                       onPress={() => void confirmTransfer()}
                     >
@@ -1867,7 +2098,11 @@ export default function FilesScreen({
                   </>
                 )}
                 <Pressable
-                  style={[styles.menuOption, alertStyles[transferAlertKind].option, { justifyContent: "center" }]}
+                  style={[
+                    styles.menuOption,
+                    alertStyles[transferAlertKind].option,
+                    { justifyContent: "center" },
+                  ]}
                   disabled={transferBusy}
                   onPress={() => setTransferTarget(null)}
                 >
@@ -1886,11 +2121,20 @@ export default function FilesScreen({
         onRequestClose={() => setZipTarget(null)}
       >
         <View style={styles.overlay}>
-          <View style={[styles.alert, alertStyles["zipDestination"].card, { maxHeight: "85%" }]}>
+          <View
+            style={[
+              styles.alert,
+              alertStyles["zipDestination"].card,
+              { maxHeight: "85%" },
+            ]}
+          >
             <Text style={styles.alertTitle}>Escolher pasta de destino</Text>
             {zipPath.length > 0 && (
               <Pressable
-                style={[styles.menuOption, alertStyles["zipDestination"].option]}
+                style={[
+                  styles.menuOption,
+                  alertStyles["zipDestination"].option,
+                ]}
                 onPress={() =>
                   zipTarget && void browseZip(zipTarget, zipPath.slice(0, -1))
                 }
@@ -1903,7 +2147,10 @@ export default function FilesScreen({
               {zipFolders.map((folder) => (
                 <Pressable
                   key={folder.uri}
-                  style={[styles.menuOption, alertStyles["zipDestination"].option]}
+                  style={[
+                    styles.menuOption,
+                    alertStyles["zipDestination"].option,
+                  ]}
                   onPress={() =>
                     zipTarget &&
                     void browseZip(zipTarget, [...zipPath, folder.uri])
@@ -1932,7 +2179,11 @@ export default function FilesScreen({
               </Pressable>
             )}
             <Pressable
-              style={[styles.menuOption, alertStyles["zipDestination"].option, { justifyContent: "center" }]}
+              style={[
+                styles.menuOption,
+                alertStyles["zipDestination"].option,
+                { justifyContent: "center" },
+              ]}
               onPress={() => setZipTarget(null)}
             >
               <Text style={styles.buttonText}>Cancelar</Text>
@@ -1962,7 +2213,8 @@ export default function FilesScreen({
               resizeMethod="resize"
               onError={(event) => {
                 setPhotoUri(null);
-                showMessage("photoError",
+                showMessage(
+                  "photoError",
                   "Não foi possível carregar a imagem.\n\n" +
                     event.nativeEvent.error,
                 );
@@ -1988,7 +2240,11 @@ export default function FilesScreen({
             <Text style={styles.emptyText}>{message}</Text>
 
             <Pressable
-              style={[styles.button, alertStyles[messageKind].button, { marginTop: 20 }]}
+              style={[
+                styles.button,
+                alertStyles[messageKind].button,
+                { marginTop: 20 },
+              ]}
               onPress={() => setMessage(null)}
             >
               <Text style={styles.buttonText}>OK</Text>
@@ -2062,6 +2318,7 @@ const createStyles = (
       alignItems: "center",
       paddingHorizontal: 20,
       gap: 12,
+      height: 52,
     },
     screenButton: {
       backgroundColor: colors.card,
@@ -2112,6 +2369,8 @@ const createStyles = (
     pathArea: {
       paddingHorizontal: 20,
       marginTop: 14,
+      height: 21,
+      justifyContent: "center",
     },
     path: {
       color: colors.secondaryText,
@@ -2235,6 +2494,7 @@ const createStyles = (
 type AlertKind =
   | "marked"
   | "volume"
+  | "volumeExternal"
   | "folderMenu"
   | "createFolder"
   | "deleteFolder"
@@ -2282,18 +2542,17 @@ type AlertVisual = {
 
 // ALERTAS — ARQUIVOS
 const arquivosAlerts: Record<AlertKind, AlertVisual> = {
-
   // ARQUIVOS — Excluir itens selecionados
   marked: {
     card: {
-      marginTop: -2,
-      padding: 12,
+      marginTop: 185,
+      padding: 3,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 7,
       paddingHorizontal: 10,
     },
     button: {
@@ -2305,14 +2564,14 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Selecionar armazenamento
   volume: {
     card: {
-      marginTop: 255,
-      padding: 19,
+      marginTop: 275,
+      padding: 18,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 19,
       paddingHorizontal: 10,
     },
     button: {
@@ -2321,11 +2580,30 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
     },
   },
 
+  // ARQUIVOS — Armazenamentos com pendrive conectado
+volumeExternal: {
+  card: {
+    marginTop: 250,
+    padding: 20,
+    width: "100%",
+    maxWidth: 400,
+    borderRadius: 18,
+  },
+  option: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  button: {
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+  },
+},
+
   // ARQUIVOS — Opções da pasta — Criar pasta
   folderMenu: {
     card: {
-      marginTop: 193,
-      padding: 25,
+      marginTop: 196,
+      padding: 24,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -2381,8 +2659,8 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Excluir arquivo
   deleteFile: {
     card: {
-      marginTop: 235,
-      padding: 4,
+      marginTop: 268,
+      padding: 20,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -2400,11 +2678,12 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Renomear
   rename: {
     card: {
-      marginTop: 190,
-      padding: 16,
+      marginTop: 220,
+      padding: 15,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
+      transform: [{ translateY: 15 }],
     },
     option: {
       paddingVertical: 15,
@@ -2419,8 +2698,8 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Opções de uma pasta
   folder: {
     card: {
-      marginTop: 188,
-      padding: 10,
+      marginTop: 195,
+      padding: 8,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -2438,14 +2717,14 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Opções de um arquivo
   file: {
     card: {
-      marginTop: 335,
-      padding: 5,
+      marginTop: 346,
+      padding: 9,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 8,
+      paddingVertical: 7,
       paddingHorizontal: 10,
     },
     button: {
@@ -2495,14 +2774,14 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Copiar arquivo
   copy: {
     card: {
-      marginTop: 185,
-      padding: 4,
+      marginTop: 195,
+      padding: 5,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 14,
       paddingHorizontal: 10,
     },
     button: {
@@ -2514,14 +2793,14 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Mover arquivo
   move: {
     card: {
-      marginTop: 185,
-      padding: 4,
+      marginTop: 195,
+      padding: 5,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 14,
       paddingHorizontal: 10,
     },
     button: {
@@ -2628,8 +2907,8 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
   // ARQUIVOS — Armazenamento desconectado
   storageDisconnected: {
     card: {
-      marginTop: 0,
-      padding: 24,
+      marginTop: 189,
+      padding: 25,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
@@ -3065,18 +3344,17 @@ const arquivosAlerts: Record<AlertKind, AlertVisual> = {
 
 // ALERTAS — DOWNLOADS
 const downloadsAlerts: Record<AlertKind, AlertVisual> = {
-
   // DOWNLOADS — Excluir itens selecionados
   marked: {
     card: {
-      marginTop: -2,
-      padding: 12,
+      marginTop: 185,
+      padding: 3,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 7,
       paddingHorizontal: 10,
     },
     button: {
@@ -3104,17 +3382,35 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
     },
   },
 
+  volumeExternal: {
+  card: {
+    marginTop: 190,
+    padding: 19,
+    width: "100%",
+    maxWidth: 400,
+    borderRadius: 18,
+  },
+  option: {
+    paddingVertical: 15,
+    paddingHorizontal: 10,
+  },
+  button: {
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+  },
+},
+
   // DOWNLOADS — Opções da pasta — Criar pasta
   folderMenu: {
     card: {
-      marginTop: 193,
-      padding: 30,
+      marginTop: 196,
+      padding: 24,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 18,
       paddingHorizontal: 10,
     },
     button: {
@@ -3165,13 +3461,13 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   deleteFile: {
     card: {
       marginTop: 268,
-      padding: 25,
+      padding: 20,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 14,
+      paddingVertical: 15,
       paddingHorizontal: 14,
     },
     button: {
@@ -3183,11 +3479,12 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Renomear
   rename: {
     card: {
-      marginTop: 230,
-      padding: 2,
+      marginTop: 220,
+      padding: 15,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
+      transform: [{ translateY: 15 }],
     },
     option: {
       paddingVertical: 15,
@@ -3221,14 +3518,14 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Opções de um arquivo
   file: {
     card: {
-      marginTop: 217,
-      padding: 5,
+      marginTop: 346,
+      padding: 9,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 7,
       paddingHorizontal: 10,
     },
     button: {
@@ -3240,14 +3537,14 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Opções de arquivo ZIP
   zip: {
     card: {
-      marginTop: 210,
-      padding: 8,
+      marginTop: 323,
+      padding: 7,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 11,
+      paddingVertical: 5,
       paddingHorizontal: 10,
     },
     button: {
@@ -3279,13 +3576,13 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   copy: {
     card: {
       marginTop: 195,
-      padding: 4,
+      padding: 5,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 14,
       paddingHorizontal: 10,
     },
     button: {
@@ -3298,13 +3595,13 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   move: {
     card: {
       marginTop: 195,
-      padding: 4,
+      padding: 5,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
     },
     option: {
-      paddingVertical: 15,
+      paddingVertical: 14,
       paddingHorizontal: 10,
     },
     button: {
@@ -3772,8 +4069,8 @@ const downloadsAlerts: Record<AlertKind, AlertVisual> = {
   // DOWNLOADS — Erro ao extrair arquivos
   extractError: {
     card: {
-      marginTop: 265,
-      padding: 21,
+      marginTop: 270,
+      padding: 17,
       width: "100%",
       maxWidth: 400,
       borderRadius: 18,
